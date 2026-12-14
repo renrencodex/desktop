@@ -30,6 +30,7 @@ import {
 } from "./terminal-canvas-selection";
 import {
   buildWorkspaceDiffTree,
+  workspaceDiffEmptyMessage,
   type WorkspaceDiffRepositoryTree,
   type WorkspaceDiffTreeNode,
 } from "./workspace-diff-tree";
@@ -607,6 +608,7 @@ function WorkspaceDiff(props: { api: ApiClient; workspaceId: string; active: boo
     );
   if (!query.data) return <div className="cm-shared-empty">差异数据不可用</div>;
   const notices = workspaceDiffListNotices(query.data);
+  const emptyMessage = workspaceDiffEmptyMessage(query.data);
   return (
     <div className="cm-shared-diff-list">
       {notices.map((notice) => (
@@ -614,11 +616,7 @@ function WorkspaceDiff(props: { api: ApiClient; workspaceId: string; active: boo
           {notice}
         </div>
       ))}
-      {!query.data.isGit ? (
-        <div className="cm-shared-empty">当前项目内未发现 Git 仓库</div>
-      ) : (
-        query.data.files.length === 0 && <div className="cm-shared-empty">暂无文件变更</div>
-      )}
+      {emptyMessage && <div className="cm-shared-empty">{emptyMessage}</div>}
       {query.data.isGit && repositories.length > 0 && (
         <div className="cm-shared-diff-tree">
           {repositories.map((repository) => (
@@ -851,10 +849,7 @@ function DiffFile(props: {
 export function workspaceDiffListNotices(
   result: Pick<WorkspaceDiffResult, "truncated" | "scanTruncated">,
 ): string[] {
-  const notices: string[] = [];
-  if (result.truncated) notices.push("文件列表已截断，可能还有未显示的变更");
-  if (result.scanTruncated) notices.push("仓库扫描已截断，结果可能不完整");
-  return notices;
+  return result.truncated ? ["文件列表已截断，可能还有未显示的变更"] : [];
 }
 
 export function workspaceDiffPatchNotices(

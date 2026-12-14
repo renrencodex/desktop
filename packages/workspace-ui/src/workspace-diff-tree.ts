@@ -1,4 +1,14 @@
-import type { WorkspaceDiffEntry, WorkspaceDiffRepository } from "@cloud-machine/client-contracts";
+import type {
+  WorkspaceDiffEntry,
+  WorkspaceDiffRepository,
+  WorkspaceDiffResult,
+} from "@cloud-machine/client-contracts";
+
+export function workspaceDiffEmptyMessage(result: WorkspaceDiffResult | undefined): string | null {
+  if (!result || result.files.length > 0 || result.truncated) return null;
+  if (result.scanTruncated) return "当前范围内暂无文件变更";
+  return result.isGit ? "暂无文件变更" : "当前项目及扫描范围内未发现 Git 仓库";
+}
 
 export const workspaceDiffGroupOrder = ["staged", "unstaged", "untracked"] as const;
 

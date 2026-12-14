@@ -45,8 +45,14 @@ describe("Workspace workbench safety", () => {
     expect(stableTerminalSession("workspace_1")).toEqual(stableTerminalSession("workspace_1"));
   });
 
-  test("diff truncation and non-text states are visible", () => {
-    expect(workspaceDiffListNotices({ truncated: true, scanTruncated: true })).toHaveLength(2);
+  test("only file list truncation warrants a diff list notice", () => {
+    expect(workspaceDiffListNotices({ truncated: false, scanTruncated: true })).toEqual([]);
+    expect(workspaceDiffListNotices({ truncated: true, scanTruncated: true })).toEqual([
+      "文件列表已截断，可能还有未显示的变更",
+    ]);
+  });
+
+  test("patch truncation and non-text states are visible", () => {
     expect(
       workspaceDiffPatchNotices({ binary: true, submodule: true, truncated: true }),
     ).toHaveLength(3);

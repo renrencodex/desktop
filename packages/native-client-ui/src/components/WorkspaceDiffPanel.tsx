@@ -9,6 +9,7 @@ import {
 } from "@cloud-machine/client-contracts";
 import {
   buildWorkspaceDiffTree,
+  workspaceDiffEmptyMessage,
   type WorkspaceDiffRepositoryTree,
   type WorkspaceDiffTreeNode,
 } from "@cloud-machine/workspace-ui/workspace-diff-tree";
@@ -53,6 +54,7 @@ export function WorkspaceDiffPanel({
     () => buildWorkspaceDiffTree(query.data?.files ?? [], query.data?.repositories),
     [query.data?.files, query.data?.repositories],
   );
+  const emptyMessage = workspaceDiffEmptyMessage(query.data);
   const refresh = async () => {
     if (!available || manualRefreshing) return;
     setManualRefreshing(true);
@@ -87,20 +89,10 @@ export function WorkspaceDiffPanel({
           {query.data && "当前显示上次结果，尚未更新"}
         </p>
       )}
-      {query.data && !query.data.isGit && (
-        <p className="text-zinc-500">当前项目及扫描范围内未发现 Git 仓库</p>
-      )}
-      {query.data?.isGit && query.data.files.length === 0 && !query.data.scanTruncated && (
-        <p className="text-zinc-500">暂无文件变更</p>
-      )}
+      {emptyMessage && <p className="text-zinc-500">{emptyMessage}</p>}
       {query.data?.truncated && (
         <p role="status" className="mb-3 text-amber-500">
           结果较大，仅显示部分变更（最多 1000 项或 1 MiB）
-        </p>
-      )}
-      {query.data?.scanTruncated && (
-        <p role="status" className="mb-3 text-amber-500">
-          子仓库扫描不完整，可能遗漏更深或更多仓库
         </p>
       )}
       {repositories.length > 0 && (
