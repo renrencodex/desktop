@@ -116,7 +116,7 @@ export interface TerminalKeyboardHost {
 interface TerminalRendererOptions {
   visible?: boolean;
   isPhoneApplication?: () => boolean;
-  isLiveCursorApplication?: () => boolean;
+  isLiveRmuxApplication?: () => boolean;
   /** Desktop can suspend geometry while its native window is minimized/restoring. */
   layoutGate?: {
     isSuspended(): boolean;
@@ -311,7 +311,7 @@ async function createBackendRenderer(
       canvasPaint = bindGhosttyCanvasPaint(term, container, {
         isVisible: () => renderVisible && !container.ownerDocument.hidden,
         isPhoneApplication: options.isPhoneApplication,
-        isLiveCursorApplication: options.isLiveCursorApplication,
+        isLiveRmuxApplication: options.isLiveRmuxApplication,
       });
       concealTerminalNativeCaret(container);
       setCursorActive(false);

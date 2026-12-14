@@ -7,6 +7,7 @@ interface TerminalGrid {
 interface TerminalSizeSyncOptions {
   isActive(): boolean;
   isSelected(): boolean;
+  isResizing(): boolean;
   connectedSocket(): WebSocket | null;
   onFit(): void;
   layoutGate?: { isSuspended(): boolean; subscribe(listener: () => void): () => void };
@@ -23,8 +24,10 @@ export function bindTerminalSizeSync(
   let focused = false;
   let focusRevision = 0;
   let disposed = false;
-  let frame: number | undefined;
+  let claimFrame: number | undefined;
+  let fitFrame: number | undefined;
   let pending: { socket: WebSocket; kind: "opened" | "focus" } | undefined;
+  let deferredResize: WebSocket | undefined;
 
   const containsInputFocus = () =>
     options.isActive() &&
@@ -33,18 +36,43 @@ export function bindTerminalSizeSync(
     container.contains(document.activeElement);
   const hasInputFocus = () => document.hasFocus() && containsInputFocus();
 
-  const cancelFrame = () => {
-    if (frame !== undefined) window.cancelAnimationFrame(frame);
-    frame = undefined;
+  const cancelClaim = () => {
+    if (claimFrame !== undefined) window.cancelAnimationFrame(claimFrame);
+    claimFrame = undefined;
   };
   const resetConnection = () => {
-    cancelFrame();
+    cancelClaim();
     pending = undefined;
+    deferredResize = undefined;
+  };
+  // A fit can synchronously emit onResize. Fold an outstanding open/focus claim
+  // into that same message, including the first measurement after a drag.
+  const sendSize = (cols: number, rows: number, changed: boolean) => {
+    if (disposed || !options.isActive() || options.layoutGate?.isSuspended()) return;
+    const socket = options.connectedSocket();
+    if (!socket) return;
+    if (options.isResizing()) {
+      if (changed) deferredResize = socket;
+      return;
+    }
+    if (pending?.socket === socket) {
+      const claimSize = hasInputFocus();
+      if (pending.kind === "opened" || claimSize) {
+        resetConnection();
+        socket.send(JSON.stringify({ type: "resize", cols, rows, claimSize }));
+        return;
+      }
+    }
+    if (changed || deferredResize === socket) {
+      deferredResize = undefined;
+      socket.send(JSON.stringify({ type: "resize", cols, rows }));
+    }
   };
   const fit = () => {
     if (
       disposed ||
       !options.isActive() ||
+      options.isResizing() ||
       options.layoutGate?.isSuspended() ||
       !container.clientWidth ||
       !container.clientHeight
@@ -58,26 +86,25 @@ export function bindTerminalSizeSync(
       return;
     }
 
-    const socket = options.connectedSocket();
-    if (!socket || pending?.socket !== socket) return;
-    const claimSize = hasInputFocus();
-    if (pending.kind === "opened" || claimSize) {
-      resetConnection();
-      socket.send(
-        JSON.stringify({ type: "resize", cols: renderer.cols, rows: renderer.rows, claimSize }),
-      );
-    }
+    if (pending || deferredResize) sendSize(renderer.cols, renderer.rows, false);
+  };
+  const scheduleFit = () => {
+    if (disposed || fitFrame !== undefined || options.isResizing() || !options.isActive()) return;
+    fitFrame = window.requestAnimationFrame(() => {
+      fitFrame = undefined;
+      fit();
+    });
   };
   const requestClaim = () => {
     const socket = options.connectedSocket();
     if (!socket) return;
     if (pending?.socket !== socket) {
-      resetConnection();
+      cancelClaim();
       pending = { socket, kind: "focus" };
     }
-    if (frame !== undefined) return;
-    frame = window.requestAnimationFrame(() => {
-      frame = undefined;
+    if (claimFrame !== undefined || options.isResizing()) return;
+    claimFrame = window.requestAnimationFrame(() => {
+      claimFrame = undefined;
       if (pending?.socket !== socket || options.connectedSocket() !== socket) return;
       if (hasInputFocus()) fit();
     });
@@ -86,8 +113,10 @@ export function bindTerminalSizeSync(
     if (next === focused) return;
     focused = next;
     if (next) requestClaim();
-    else if (pending?.kind === "focus") resetConnection();
-    else cancelFrame();
+    else {
+      cancelClaim();
+      if (pending?.kind === "focus") pending = undefined;
+    }
   };
   const syncFocus = () => {
     focusRevision++;
@@ -122,10 +151,20 @@ export function bindTerminalSizeSync(
   const stopLayout = options.layoutGate?.subscribe(() => {
     if (!options.layoutGate?.isSuspended() && hasInputFocus()) requestClaim();
   });
+  const resizeObserver = new ResizeObserver(scheduleFit);
+  // Mobile clipping ancestors can change width without resizing the terminal host.
+  for (let node: HTMLElement | null = container; node; node = node.parentElement)
+    resizeObserver.observe(node);
+  const viewport = window.visualViewport;
+  viewport?.addEventListener("resize", scheduleFit);
   syncFocus();
 
   return {
     fit,
+    scheduleFit,
+    resized({ cols, rows }: { cols: number; rows: number }) {
+      sendSize(cols, rows, true);
+    },
     syncFocus,
     resetConnection,
     opened() {
@@ -138,6 +177,9 @@ export function bindTerminalSizeSync(
     dispose() {
       disposed = true;
       resetConnection();
+      if (fitFrame !== undefined) window.cancelAnimationFrame(fitFrame);
+      resizeObserver.disconnect();
+      viewport?.removeEventListener("resize", scheduleFit);
       stopLayout?.();
       container.removeEventListener("focusin", syncFocus);
       container.removeEventListener("focusout", onFocusOut);

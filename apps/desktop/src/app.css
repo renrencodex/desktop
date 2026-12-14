@@ -4,4 +4,5 @@
 @import "./styles.css";
 @import "@cloud-machine/workspace-ui/file-search.css";
 @source "../../../packages/workspace-ui/src/file-preview-images.tsx";
+@source "../../../packages/workspace-ui/src/application-pane-split.tsx";
 @source "../../../packages/native-client-ui/src";

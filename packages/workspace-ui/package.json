@@ -8,6 +8,8 @@
   "exports": {
     "./referral-bank-account": "./src/referral-bank-account.tsx",
     ".": "./src/index.ts",
+    "./application-pane-split": "./src/application-pane-split.tsx",
+    "./browser-address": "./src/browser-address.ts",
     "./machine-metrics-cache": "./src/machine-metrics-cache.ts",
     "./client-performance": "./src/client-performance.ts",
     "./binary-file-download": "./src/binary-file-download.ts",

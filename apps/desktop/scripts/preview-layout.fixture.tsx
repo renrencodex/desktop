@@ -33,6 +33,7 @@ export interface PreviewFixture {
   }[];
   toggle(): void;
   activate(active: boolean): void;
+  syncUrl(url: string): void;
   split(): void;
   suspendViewport(suspended: boolean): void;
   setSidebarSize(size: number): void;
@@ -73,6 +74,7 @@ const fixture: PreviewFixture = {
   calls: [],
   toggle() {},
   activate() {},
+  syncUrl() {},
   split() {},
   suspendViewport() {},
   setSidebarSize() {},
@@ -235,12 +237,14 @@ fixture.bindViewport = () => {
 function App() {
   const [collapsed, setCollapsed] = useState(false);
   const [active, setActive] = useState(true);
+  const [browserUrl, setBrowserUrl] = useState(url);
   const [split, setSplit] = useState(false);
   const [sidebarSize, setSidebarSize] = useState<number | null>(null);
   const { isCompact, isPhone } = useResponsiveViewport();
   useEffect(() => {
     fixture.toggle = () => setCollapsed((value) => !value);
     fixture.activate = setActive;
+    fixture.syncUrl = setBrowserUrl;
     fixture.split = () => setSplit(true);
     fixture.setSidebarSize = setSidebarSize;
     fixture.suspendViewport = (suspended) =>
@@ -277,9 +281,9 @@ function App() {
             <div id="panes" hidden={!active}>
               <WorkbenchBrowser
                 machineId="example"
-                url={url}
+                url={browserUrl}
                 active={active}
-                onUrlChange={() => {}}
+                onUrlChange={setBrowserUrl}
               />
               {split && (
                 <WorkbenchBrowser

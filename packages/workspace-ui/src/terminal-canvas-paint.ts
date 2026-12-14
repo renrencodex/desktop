@@ -71,11 +71,11 @@ export function bindGhosttyCanvasPaint(
   {
     isVisible,
     isPhoneApplication,
-    isLiveCursorApplication,
+    isLiveRmuxApplication,
   }: {
     isVisible(): boolean;
     isPhoneApplication?: () => boolean;
-    isLiveCursorApplication?: () => boolean;
+    isLiveRmuxApplication?: () => boolean;
   },
 ) {
   const renderer = term.renderer!;
@@ -100,8 +100,8 @@ export function bindGhosttyCanvasPaint(
     rmuxRepaintPrefix = "";
   }
 
-  function observeCursorOutput(data: Uint8Array): boolean {
-    if (!paintedOutput || !isLiveCursorApplication?.() || !isVisible() || term.getViewportY()) {
+  function observeRmuxOutput(data: Uint8Array): boolean {
+    if (!paintedOutput || !isLiveRmuxApplication?.() || !isVisible() || term.getViewportY()) {
       cancelRmuxRepaint();
       return false;
     }
@@ -200,7 +200,7 @@ export function bindGhosttyCanvasPaint(
     }
     inspectClearSince = undefined;
     if (clearUntil !== undefined && (viewportY || !isPhoneApplication?.())) clearUntil = undefined;
-    if (viewportY || !isLiveCursorApplication?.()) cancelRmuxRepaint();
+    if (viewportY || !isLiveRmuxApplication?.()) cancelRmuxRepaint();
     const deadline = syncUntil ?? rmuxRepaint?.until ?? clearUntil;
     const pendingResize = deferredResize;
     if (pendingResize) {
@@ -266,7 +266,7 @@ export function bindGhosttyCanvasPaint(
         if (needsFullPaint && term.wasmTerm)
           renderer.render(term.wasmTerm, true, term.getViewportY(), term, 0);
         else needsFullPaint = true;
-      } else if (observeCursorOutput(data)) {
+      } else if (observeRmuxOutput(data)) {
         // Paint only. The WASM parser and terminal responses have already run.
         clearUntil = undefined;
         inspectClearSince = undefined;

@@ -1,5 +1,5 @@
 /** Ghostty Web terminal pane backed by a stable CMP v5 persistent session. */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ITheme } from "@xterm/xterm";
 import type {
@@ -18,6 +18,7 @@ import {
   onTerminalFontsLoaded,
   terminalFontFamily,
 } from "@cloud-machine/workspace-ui/terminal-font";
+import { ApplicationPaneResizingContext } from "@cloud-machine/workspace-ui/application-pane-split";
 import { bindTerminalSizeSync } from "@cloud-machine/workspace-ui/terminal-size-sync";
 import {
   clientPerformanceNow,
@@ -182,6 +183,8 @@ export function Terminal({
   }, []);
   const rendererRef = useRef<TerminalRenderer | null>(null);
   const sizeSyncRef = useRef<ReturnType<typeof bindTerminalSizeSync> | null>(null);
+  const resizing = useContext(ApplicationPaneResizingContext);
+  const resizingRef = useRef(resizing);
   const wsRef = useRef<WebSocket | null>(null);
   const clipboardEpochRef = useRef(0);
   const keyboardHostRef = useRef<TerminalKeyboardHost>({ copy() {}, paste() {} });
@@ -264,6 +267,11 @@ export function Terminal({
     stateRef.current = next;
     setState(next);
   }, []);
+
+  useLayoutEffect(() => {
+    resizingRef.current = resizing;
+    if (!resizing) sizeSyncRef.current?.scheduleFit();
+  }, [resizing]);
 
   useLayoutEffect(() => {
     const paneFocusChanged = activeRef.current !== active || focusedRef.current !== focused;
@@ -655,7 +663,6 @@ export function Terminal({
     let authorizationRevoked = false;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let reconnectAttempt = 0;
-    let resizeFrame = 0;
     let initialFocusFrame = 0;
     const subscriptions: Array<{ dispose(): void }> = [];
     type PreparedConnection = {
@@ -833,9 +840,10 @@ export function Terminal({
           launchProfileRef.current?.mode === "run" &&
           phoneMedia?.matches === true &&
           touchMedia?.matches === true,
-        isLiveCursorApplication: () =>
-          launchProfileRef.current?.appId === "cursor" &&
-          launchProfileRef.current.mode === "run" &&
+        isLiveRmuxApplication: () =>
+          launchProfileRef.current?.mode === "run" &&
+          (launchProfileRef.current.appId === "cursor" ||
+            (phoneMedia?.matches === true && touchMedia?.matches === true)) &&
           stateRef.current === "connected" &&
           !remoteScrollPositionRef.current.inScrollback &&
           awaitingScrollRequestRef.current === null,
@@ -903,6 +911,7 @@ export function Terminal({
         }
 
         const sizeSync = bindTerminalSizeSync(container, renderer, {
+          isResizing: () => resizingRef.current,
           isActive: () => activeRef.current,
           isSelected: () => focusedRef.current,
           connectedSocket: () => {
@@ -1324,17 +1333,9 @@ export function Terminal({
               ws.send(JSON.stringify({ type: "input", data: bytesToBase64(data) }));
             }
           }),
-          renderer.onResize(({ cols, rows }) => {
+          renderer.onResize((size) => {
             syncLocalScrollPosition(renderer);
-            const ws = wsRef.current;
-            if (
-              activeRef.current &&
-              !desktopLayoutGate.isSuspended() &&
-              ws?.readyState === WebSocket.OPEN &&
-              stateRef.current === "connected"
-            ) {
-              ws.send(JSON.stringify({ type: "resize", cols, rows }));
-            }
+            sizeSync.resized(size);
           }),
           renderer.onScroll(() => {
             syncLocalScrollPosition(renderer);
@@ -1344,20 +1345,6 @@ export function Terminal({
           renderer.onSelectionChange(syncSelection),
         );
 
-        const resizeObserver = new ResizeObserver(() => {
-          cancelAnimationFrame(resizeFrame);
-          resizeFrame = requestAnimationFrame(fit);
-        });
-        resizeObserver.observe(container);
-        // 手机的外层可见宽度可能变化而终端宿主宽度不变，仍需更新列数。
-        for (let parent = container.parentElement; parent; parent = parent.parentElement)
-          resizeObserver.observe(parent);
-        const viewport = container.ownerDocument.defaultView?.visualViewport;
-        const scheduleFit = () => {
-          cancelAnimationFrame(resizeFrame);
-          resizeFrame = requestAnimationFrame(fit);
-        };
-        viewport?.addEventListener("resize", scheduleFit);
         let stopFontListener = () => {};
         const syncFontSize = () => {
           if (desktopLayoutGate.isSuspended()) return;
@@ -1377,9 +1364,10 @@ export function Terminal({
         };
         // 原地更新字号，不让断点切换重建渲染器或重连；也覆盖异步初始化期间的变化。
         phoneMedia?.addEventListener("change", syncFontSize);
+        let fontFrame = 0;
         const stopLayout = desktopLayoutGate.subscribe(() => {
-          cancelAnimationFrame(resizeFrame);
-          if (!desktopLayoutGate.isSuspended()) resizeFrame = requestAnimationFrame(syncFontSize);
+          cancelAnimationFrame(fontFrame);
+          if (!desktopLayoutGate.isSuspended()) fontFrame = requestAnimationFrame(syncFontSize);
         });
         syncFontSize();
         if (activeRef.current) connect();
@@ -1387,11 +1375,9 @@ export function Terminal({
         subscriptions.push({
           dispose: () => {
             stopLayout();
-            resizeObserver.disconnect();
-            viewport?.removeEventListener("resize", scheduleFit);
             phoneMedia?.removeEventListener("change", syncFontSize);
             stopFontListener();
-            cancelAnimationFrame(resizeFrame);
+            cancelAnimationFrame(fontFrame);
           },
         });
       })

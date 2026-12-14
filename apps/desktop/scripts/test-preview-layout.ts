@@ -270,6 +270,26 @@ try {
       expect(log[3]!.bounds!.width).toBe(await width(page));
     },
   );
+  await scenario("address sync preserves edits and retires the old preview", async (page) => {
+    const address = page.getByRole("textbox", { name: "浏览器地址" });
+    const external = "https://external-site.test/path";
+    await page.evaluate((url) => window.previewFixture.syncUrl(url), external);
+    await expect(address).toHaveValue(external);
+    await expect(page.locator("[data-isolated-preview]")).toHaveCount(0);
+    await expect.poll(async () => (await calls(page)).some((c) => c.kind === "close")).toBe(true);
+
+    await address.fill("https://my-draft.test/");
+    await page.evaluate(() => window.previewFixture.syncUrl("http://localhost:80/app#section"));
+    await expect(page.locator("[data-isolated-preview]")).toHaveCount(1);
+    await expect(address).toHaveValue("https://my-draft.test/");
+    await page.getByRole("combobox", { name: "选择监听端口" }).selectOption("80");
+    await expect(address).toHaveValue("https://80-example.preview.renrencodex.com");
+
+    await page.evaluate(() => window.previewFixture.syncUrl(""));
+    await expect(address).toHaveValue("");
+    await expect(page.locator("[data-isolated-preview]")).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "在外部浏览器打开" })).toBeDisabled();
+  });
   for (const [address, error] of [
     ["http://localhost:65534", "当前电脑未检测到 65534 端口"],
     ["javascript:alert(1)", "浏览器标签只允许 HTTP 或 HTTPS 地址"],

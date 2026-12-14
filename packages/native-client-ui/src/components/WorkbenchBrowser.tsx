@@ -1,11 +1,13 @@
 "use client";
 
+import { useBrowserAddress } from "@cloud-machine/workspace-ui/browser-address";
 import { useQuery } from "@tanstack/react-query";
 import { ExternalLink, RefreshCw } from "lucide-react";
 import {
   useCallback,
   useContext,
   useEffect,
+  useEffectEvent,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -46,14 +48,18 @@ export function WorkbenchBrowser(props: {
   const { machineId, url, active, onUrlChange } = props;
   const { platform } = useClientHost();
   const [previewId] = useState(createIsolatedPreviewId);
-  const [address, setAddress] = useState(url);
-  // 首帧等待端口列表判定禁用/放开，避免隔离 WebView 短暂加载已禁用域名。
-  const [previewNavigation, setPreviewNavigation] = useState<{
-    url: string;
-    revision: number;
-  } | null>(null);
-  const [externalUrl, setExternalUrl] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
+  const {
+    address,
+    editAddress,
+    submitAddress,
+    showPreview,
+    showExternal,
+    preview,
+    previewNavigation,
+    externalUrl,
+    error,
+    setError,
+  } = useBrowserAddress(url, onUrlChange);
   const { isPhone, isResolved } = useResponsiveViewport();
   const supportsIsolatedPreview = hasCapability(platform, "isolated-preview");
   const externalPreviewOnly = isPhone || !supportsIsolatedPreview;
@@ -75,8 +81,6 @@ export function WorkbenchBrowser(props: {
   const [layoutRevision, setLayoutRevision] = useState(0);
   const mountedRef = useRef(true);
   const navigationGenerationRef = useRef(0);
-  const authorizedPreviewRef = useRef<string | null>(null);
-  const previewTargetRef = useRef<{ previewUrl: string; targetUrl: string } | null>(null);
   const portsQuery = useQuery({
     queryKey: ["machine-ports", machineId],
     queryFn: () => api.ports.list(machineId),
@@ -88,87 +92,58 @@ export function WorkbenchBrowser(props: {
     [portsQuery.data],
   );
 
-  const openPort = useCallback(
-    async (
-      port: HttpPreviewPort,
-      targetUrl: string,
-      persistBaseUrl: boolean,
-      openExternally = false,
-    ) => {
-      previewCaptureRef.current?.abort();
-      layoutCaptureRef.current?.abort();
-      const generation = ++navigationGenerationRef.current;
-      const authorizationKey = `${port.visibility}:${port.previewUrl}`;
-      authorizedPreviewRef.current = authorizationKey;
-      setExternalUrl(null);
-      setAddress(targetUrl);
-      if (port.visibility !== "public") {
-        setPreviewNavigation(null);
-        setError("端口已禁用，请先在端口页放开");
-        return;
+  const openPort = async (port: HttpPreviewPort, targetUrl: string, source: "user" | "layout") => {
+    previewCaptureRef.current?.abort();
+    layoutCaptureRef.current?.abort();
+    const generation = ++navigationGenerationRef.current;
+    if (!showPreview(port, targetUrl, generation, source)) return;
+    if (source === "user" && externalPreviewOnly) {
+      try {
+        await platform.openPreview(targetUrl);
+      } catch {
+        setError("无法打开系统浏览器，请重试");
       }
-      previewTargetRef.current = { previewUrl: port.previewUrl, targetUrl };
-      if (persistBaseUrl && url !== port.previewUrl) onUrlChange(port.previewUrl);
-      setError(null);
-      if (generation !== navigationGenerationRef.current) return;
-      setPreviewNavigation({ url: targetUrl, revision: generation });
-      if (openExternally) {
-        try {
-          await platform.openPreview(targetUrl);
-        } catch {
-          setError("无法打开系统浏览器，请重试");
-        }
-      }
-    },
-    [onUrlChange, platform, url],
-  );
+    }
+  };
 
   const openExternal = useCallback(
     (target: string | null) => {
       if (!target) return;
       void platform.openExternal(target).catch(() => setError("无法打开系统浏览器，请重试"));
     },
-    [platform],
+    [platform, setError],
   );
 
-  useEffect(() => {
+  const restoreAddress = useEffectEvent(() => {
     if (!active || !url || portsQuery.isPending) return;
     const normalized = normalizeBrowserUrl(url, window.location.origin);
-    const frame = window.requestAnimationFrame(() => {
-      if (normalized.url === null || !normalized.url) {
-        setPreviewNavigation(null);
-        setExternalUrl(null);
-        setError(normalized.url === null ? normalized.error : null);
-        return;
-      }
-      const resolution = resolvePreviewTarget(normalized.url, previewPorts);
-      if (resolution.kind === "missing-loopback-port") {
-        authorizedPreviewRef.current = null;
-        setPreviewNavigation(null);
-        setExternalUrl(null);
-        setError(`当前电脑未检测到 ${resolution.port} 端口`);
-        return;
-      }
-      if (resolution.kind === "external") {
-        authorizedPreviewRef.current = null;
-        // 外部站点可能通过 frame-ancestors / X-Frame-Options 或脚本拒绝内嵌。
-        // 保留地址供用户再次打开，但不在工作台的隔离预览中加载。
-        setPreviewNavigation(null);
-        setExternalUrl(normalized.url);
-        setError(null);
-        return;
-      }
-      const port = resolution.candidate;
-      const authorizationKey = `${port.visibility}:${port.previewUrl}`;
-      if (authorizedPreviewRef.current === authorizationKey) return;
-      const targetUrl =
-        url === port.previewUrl && previewTargetRef.current?.previewUrl === port.previewUrl
-          ? previewTargetRef.current.targetUrl
-          : resolution.targetUrl;
-      void openPort(port, targetUrl, true);
-    });
+    if (normalized.url === null || !normalized.url) {
+      showExternal(null, normalized.error);
+      return;
+    }
+    const resolution = resolvePreviewTarget(normalized.url, previewPorts);
+    if (resolution.kind === "missing-loopback-port") {
+      showExternal(null, `当前电脑未检测到 ${resolution.port} 端口`);
+      return;
+    }
+    if (resolution.kind === "external") {
+      // 外部站点可能通过 frame-ancestors / X-Frame-Options 或脚本拒绝内嵌。
+      // 保留地址供用户再次打开，但不在工作台的隔离预览中加载。
+      showExternal(normalized.url);
+      return;
+    }
+    const port = resolution.candidate;
+    const previous = preview?.previewUrl === port.previewUrl ? preview : null;
+    if (previous?.allowed === (port.visibility === "public")) return;
+    void openPort(port, previous?.url ?? resolution.targetUrl, "layout");
+  });
+
+  // 仅在布局或端口变化时恢复，地址栏输入和本地导航不会再次触发恢复。
+  useEffect(() => {
+    if (!active || !url || portsQuery.isPending) return;
+    const frame = window.requestAnimationFrame(() => restoreAddress());
     return () => window.cancelAnimationFrame(frame);
-  }, [active, openPort, portsQuery.isPending, previewPorts, url]);
+  }, [active, portsQuery.isPending, previewPorts, url]);
 
   const navigate = () => {
     const result = normalizeBrowserUrl(address, window.location.origin);
@@ -189,26 +164,15 @@ export function WorkbenchBrowser(props: {
     previewCaptureRef.current?.abort();
     layoutCaptureRef.current?.abort();
     navigationGenerationRef.current += 1;
-    authorizedPreviewRef.current = null;
-    setError(null);
     if (!result.url) {
-      authorizedPreviewRef.current = null;
-      previewTargetRef.current = null;
-      setAddress("");
-      onUrlChange("");
-      setPreviewNavigation(null);
-      setExternalUrl(null);
+      submitAddress("");
       return;
     }
     if (resolution?.kind === "preview") {
-      void openPort(resolution.candidate, resolution.targetUrl, true, externalPreviewOnly);
+      void openPort(resolution.candidate, resolution.targetUrl, "user");
       return;
     }
-    setAddress(result.url);
-    onUrlChange(result.url);
-    previewTargetRef.current = null;
-    setPreviewNavigation(null);
-    setExternalUrl(result.url);
+    submitAddress(result.url);
     openExternal(result.url);
   };
 
@@ -232,7 +196,7 @@ export function WorkbenchBrowser(props: {
     if (mountedRef.current) {
       setError(ISOLATED_PREVIEW_ERROR);
     }
-  }, []);
+  }, [setError]);
 
   const geometryQueue = useMemo(
     () => createPreviewTaskQueue(queuePreviewOperation, reportPreviewFailure),
@@ -592,7 +556,7 @@ export function WorkbenchBrowser(props: {
       >
         <input
           value={address}
-          onChange={(event) => setAddress(event.target.value)}
+          onChange={(event) => editAddress(event.target.value)}
           className="cm-input order-1 h-8 min-w-0 basis-full font-mono text-xs sm:h-7 sm:flex-1 sm:basis-auto"
           aria-label="浏览器地址"
           placeholder="此为内部浏览器，用于访问内部Web服务地址和端口"
@@ -605,7 +569,7 @@ export function WorkbenchBrowser(props: {
             const port = previewPorts.find(
               (candidate) => candidate.port === Number(event.target.value),
             );
-            if (port) void openPort(port, port.previewUrl, true, externalPreviewOnly);
+            if (port) void openPort(port, port.previewUrl, "user");
           }}
         >
           <option value="">监听端口</option>
