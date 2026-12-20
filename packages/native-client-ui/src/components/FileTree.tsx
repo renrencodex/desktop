@@ -21,6 +21,7 @@ import {
   FolderInput,
   FolderOpen,
   FolderPlus,
+  Info,
   MoreHorizontal,
   Pencil,
   Trash2,
@@ -94,6 +95,7 @@ export interface FileTreeProps {
   onDownload: (path: string, kind: "file" | "directory") => void;
   onMove: (path: string, targetDir: string, isDir: boolean) => void;
   onMoveRequest: (path: string, isDir: boolean) => void;
+  onProperties: (path: string) => void;
   localDropDisabled?: boolean;
   onLocalDrop?: (targetDir: string, items: DataTransferItemList) => void;
 }
@@ -625,6 +627,7 @@ function directoryActions(
       destructive: true,
       onSelect: () => ctx.onDelete(path, name, true),
     });
+  actions.push("separator", propertiesAction(path, ctx));
   return actions;
 }
 
@@ -673,7 +676,18 @@ function fileActions(
       destructive: true,
       onSelect: () => ctx.onDelete(path, name, false),
     },
+    "separator",
+    propertiesAction(path, ctx),
   ];
+}
+
+function propertiesAction(path: string, ctx: FileTreeProps): TreeAction {
+  return {
+    key: "properties",
+    label: "属性",
+    icon: <Info size={13} />,
+    onSelect: () => ctx.onProperties(path),
+  };
 }
 
 function ContextActionItems({ actions }: { actions: Array<TreeAction | "separator"> }) {

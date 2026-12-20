@@ -314,6 +314,15 @@
   line-height: 12px;
 }
 
+.cm-shared-diff-repository-status {
+  display: block;
+  color: #a1a1aa;
+  font-size: 10px;
+  line-height: 12px;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
 .cm-shared-diff-count,
 .cm-shared-diff-status {
   flex: none;

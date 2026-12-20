@@ -41,8 +41,35 @@ export interface WorkspaceDiffRepositoryTree {
   readonly repositoryPath: string;
   /** undefined means that the connected Agent predates repository metadata. */
   readonly remoteUrl?: string | null;
+  readonly workingTree?: WorkspaceDiffRepository["workingTree"];
+  readonly sync?: WorkspaceDiffRepository["sync"];
   readonly count: number;
   readonly groups: readonly WorkspaceDiffTreeGroup[];
+}
+
+export function workspaceRepositoryStatus(repository: WorkspaceDiffRepositoryTree): string {
+  const workingTree =
+    repository.workingTree === "clean"
+      ? "当前项目范围干净"
+      : repository.workingTree === "dirty"
+        ? "存在未提交变动"
+        : "工作区状态暂不可用";
+  const sync = repository.sync;
+  let tracking = "同步状态暂不可用";
+  if (sync?.state === "tracked") {
+    const { ahead, behind } = sync;
+    tracking =
+      ahead && behind
+        ? `领先上游 ${ahead} 个提交，落后 ${behind} 个提交`
+        : ahead
+          ? `已提交未推送 ${ahead} 个提交`
+          : behind
+            ? `落后上游 ${behind} 个提交`
+            : "与本地上游引用一致";
+  } else if (sync?.state === "no-upstream") tracking = "未设置远程上游";
+  else if (sync?.state === "unborn") tracking = "尚无提交";
+  else if (sync?.state === "detached") tracking = "游离 HEAD，无法判断推送状态";
+  return `${workingTree} · ${tracking}`;
 }
 
 export type WorkspaceGitDecoration = "added" | "modified" | "renamed" | "conflicted";
@@ -166,12 +193,19 @@ export function buildWorkspaceDiffTree(
 ): readonly WorkspaceDiffRepositoryTree[] {
   const repositories = new Map<
     string,
-    { entries: WorkspaceDiffEntry[]; remoteUrl?: string | null }
+    {
+      entries: WorkspaceDiffEntry[];
+      remoteUrl?: string | null;
+      workingTree?: WorkspaceDiffRepository["workingTree"];
+      sync?: WorkspaceDiffRepository["sync"];
+    }
   >();
   for (const repository of repositoryMetadata) {
     repositories.set(repository.repositoryPath ?? "", {
       entries: [],
       remoteUrl: repository.remoteUrl,
+      workingTree: repository.workingTree,
+      sync: repository.sync,
     });
   }
   for (const file of files) {
@@ -189,6 +223,8 @@ export function buildWorkspaceDiffTree(
     .map(([repositoryPath, repository]) => ({
       repositoryPath,
       ...(repository.remoteUrl !== undefined ? { remoteUrl: repository.remoteUrl } : {}),
+      ...(repository.workingTree !== undefined ? { workingTree: repository.workingTree } : {}),
+      ...(repository.sync !== undefined ? { sync: repository.sync } : {}),
       count: repository.entries.length,
       groups: workspaceDiffGroupOrder.flatMap((group) => {
         const grouped = repository.entries.filter((entry) => entry.group === group);

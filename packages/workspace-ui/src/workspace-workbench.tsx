@@ -31,6 +31,7 @@ import {
 import {
   buildWorkspaceDiffTree,
   workspaceDiffEmptyMessage,
+  workspaceRepositoryStatus,
   type WorkspaceDiffRepositoryTree,
   type WorkspaceDiffTreeNode,
 } from "./workspace-diff-tree";
@@ -651,6 +652,7 @@ function sharedDiffIndent(depth: number): CSSProperties {
 
 function SharedDiffBranch(props: {
   label: string;
+  status?: string;
   description?: string;
   count?: number;
   kind: "repository" | "group" | "directory";
@@ -679,6 +681,11 @@ function SharedDiffBranch(props: {
           <span className="cm-shared-diff-label" title={props.label}>
             {props.label}
           </span>
+          {props.status && (
+            <span data-repository-status className="cm-shared-diff-repository-status">
+              {props.status}
+            </span>
+          )}
           {props.description && (
             <span className="cm-shared-diff-description" title={props.description}>
               {props.description}
@@ -705,6 +712,7 @@ function SharedDiffRepository(props: {
   return (
     <SharedDiffBranch
       label={props.repository.repositoryPath || "当前项目"}
+      status={workspaceRepositoryStatus(props.repository)}
       description={description}
       count={props.repository.count}
       kind="repository"

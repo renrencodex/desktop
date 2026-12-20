@@ -9,6 +9,7 @@ import {
 } from "@cloud-machine/client-contracts";
 import {
   buildWorkspaceDiffTree,
+  workspaceRepositoryStatus,
   workspaceDiffEmptyMessage,
   type WorkspaceDiffRepositoryTree,
   type WorkspaceDiffTreeNode,
@@ -117,6 +118,7 @@ function treeIndent(depth: number): CSSProperties {
 
 function TreeBranch({
   label,
+  status,
   description,
   detail,
   icon,
@@ -126,6 +128,7 @@ function TreeBranch({
   children,
 }: {
   label: string;
+  status?: string;
   description?: string;
   detail?: ReactNode;
   icon: ReactNode;
@@ -154,6 +157,14 @@ function TreeBranch({
           <span className="block truncate" title={label}>
             {label}
           </span>
+          {status && (
+            <span
+              data-repository-status
+              className="block whitespace-normal break-words text-[10px] leading-3 text-zinc-400"
+            >
+              {status}
+            </span>
+          )}
           {description && (
             <span
               className="block truncate text-[10px] leading-3 text-zinc-500"
@@ -187,6 +198,7 @@ function RepositoryBranch({
   return (
     <TreeBranch
       label={label}
+      status={workspaceRepositoryStatus(repository)}
       description={description}
       detail={<span className="text-zinc-500">{repository.count}</span>}
       icon={<FolderGit2 size={13} className="shrink-0 text-emerald-500" aria-hidden="true" />}

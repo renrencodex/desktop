@@ -121,7 +121,7 @@ import {
   visitDirectory,
   type DirectoryNavigationState,
 } from "../lib/fs-utils";
-import { MachineRpcError } from "../lib/machine-rpc";
+import { MachineRpcError, type MachineRpcClient } from "../lib/machine-rpc";
 import {
   previewFormat,
   isTextPreview,
@@ -140,6 +140,7 @@ import { useAuthStore } from "../stores/auth";
 import { useWorkbenchStore } from "../stores/workbench";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { FileTree } from "./FileTree";
+import { FilePropertiesDialog } from "./FilePropertiesDialog";
 import {
   Dialog,
   DialogContent,
@@ -552,6 +553,20 @@ export function FilesPanel({
     nextSearchReveal.current++;
   }, [active, available, activeExplorerId, machineId, workspaceId, searchAccountId]);
   const [nameDialog, setNameDialog] = useState<NameDialogState | null>(null);
+  const [propertiesTarget, setPropertiesTarget] = useState<{
+    path: string;
+    explorerId: string;
+    rpc: MachineRpcClient;
+  } | null>(null);
+  if (
+    propertiesTarget &&
+    (!active ||
+      !available ||
+      propertiesTarget.rpc !== rpc ||
+      propertiesTarget.explorerId !== activeExplorerId)
+  ) {
+    setPropertiesTarget(null);
+  }
   const [deleteTarget, setDeleteTarget] = useState<DeleteState | null>(null);
   const [discardPath, setDiscardPath] = useState<string | null>(null);
   const [reloadPath, setReloadPath] = useState<string | null>(null);
@@ -936,6 +951,7 @@ export function FilesPanel({
         event.metaKey ||
         event.shiftKey ||
         event.repeat ||
+        propertiesTarget ||
         nameDialog ||
         deleteTarget ||
         discardPath ||
@@ -967,6 +983,7 @@ export function FilesPanel({
     moveConflict,
     moveDialog,
     nameDialog,
+    propertiesTarget,
     navigateBack,
     navigateUp,
     reloadPath,
@@ -2487,6 +2504,7 @@ export function FilesPanel({
               }
               onDelete={(path, name, isDir) => setDeleteTarget({ path, name, isDir })}
               onDownload={(path, kind) => void downloadFile(path, kind)}
+              onProperties={(path) => setPropertiesTarget({ path, explorerId: explorer.id, rpc })}
               onMove={(path, targetDir, isDir) => void moveEntry(path, targetDir, isDir)}
               onMoveRequest={(path, isDir) =>
                 setMoveDialog({ path, isDir, targetDir: parentPath(path) })
@@ -2741,6 +2759,14 @@ export function FilesPanel({
           </aside>
         )}
       </div>
+
+      {propertiesTarget && (
+        <FilePropertiesDialog
+          rpc={rpc}
+          path={propertiesTarget.path}
+          onClose={() => setPropertiesTarget(null)}
+        />
+      )}
 
       <Dialog
         open={nameDialog !== null}

@@ -69,6 +69,19 @@ export const workspaceDiffRepositorySchema = z.object({
   repositoryPath: workspaceDiffPathSchema.optional(),
   /** null means that the repository has no configured remote. */
   remoteUrl: workspaceDiffRemoteUrlSchema.nullable(),
+  /** Optional while older machine agents are still connected. */
+  workingTree: z.enum(["clean", "dirty", "unknown"]).optional(),
+  sync: z
+    .discriminatedUnion("state", [
+      z.object({
+        state: z.literal("tracked"),
+        upstream: z.string().min(1).max(512),
+        ahead: z.number().int().nonnegative(),
+        behind: z.number().int().nonnegative(),
+      }),
+      z.object({ state: z.enum(["no-upstream", "unborn", "detached", "unknown"]) }),
+    ])
+    .optional(),
 });
 export const workspaceDiffResultSchema = z.object({
   isGit: z.boolean(),
