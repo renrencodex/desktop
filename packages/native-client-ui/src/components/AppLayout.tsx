@@ -12,12 +12,13 @@ import {
   mergeMachineDetailSnapshot,
 } from "@cloud-machine/workspace-ui";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Link, useClientHost, usePathname, useRouter, useSearchParams } from "../host";
+import { useClientHost, usePathname, useRouter, useSearchParams } from "../host";
 import {
   ChevronDown,
   ChevronRight,
   CircleHelp,
   Cloud,
+  Copy,
   FileCode2,
   Folder,
   FolderPlus,
@@ -373,6 +374,12 @@ function Shell({ children }: { children: ReactNode }) {
       .openExternal(DOCUMENTATION_URL)
       .catch(() => toastError("无法打开帮助文档，请稍后重试"));
   }, [host.platform]);
+  const openHomepage = useCallback(() => {
+    const homepageUrl = new URL("/", host.webBaseUrl ?? host.apiBaseUrl).toString();
+    void host.platform
+      .openExternal(homepageUrl)
+      .catch(() => toastError("无法打开首页，请稍后重试"));
+  }, [host.apiBaseUrl, host.platform, host.webBaseUrl]);
 
   const isMachineWorkspace = Boolean(machineId);
   const commands = useMemo<CommandPaletteItem[]>(() => {
@@ -496,13 +503,14 @@ function Shell({ children }: { children: ReactNode }) {
             {sidebarOpen ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
           </button>
         )}
-        <Link
-          href="/"
-          aria-label="返回首页"
+        <button
+          type="button"
+          onClick={openHomepage}
+          aria-label="在浏览器打开首页"
           className="ml-1 flex items-center gap-2 text-xs font-semibold text-zinc-200 transition-colors hover:text-zinc-100"
         >
           <BrandLogo className="hidden sm:inline-flex" />
-        </Link>
+        </button>
         <MobileTitlebarPortalTarget className="absolute left-1/2 flex min-w-0 -translate-x-1/2 items-center sm:hidden" />
         <CommandPalette commands={commands} />
         {/* 手机端没有命令面板占位，改用弹性间隔把右侧控件顶到标题栏边缘。 */}
@@ -1610,6 +1618,15 @@ function WorkspaceTreeItem(props: {
   const { platformKind } = useClientHost();
   const workspacePath = `/machines/${machine.id}/workspaces/${workspace.id}`;
   const selected = isWorkspaceRoute(props.pathname, machine.id, workspace.id);
+  const copyWorkspacePath = async () => {
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error("Clipboard unavailable");
+      await navigator.clipboard.writeText(workspace.path);
+      toastSuccess("已复制项目路径");
+    } catch {
+      toastError("复制项目路径失败");
+    }
+  };
   return (
     <div
       className={`group flex items-center rounded-[8px] transition-colors ${
@@ -1657,6 +1674,9 @@ function WorkspaceTreeItem(props: {
             onClick={props.onRenameWorkspace}
           >
             <Pencil size={12} /> 重命名
+          </DropdownMenuItem>
+          <DropdownMenuItem onClick={() => void copyWorkspacePath()}>
+            <Copy size={12} /> 复制路径
           </DropdownMenuItem>
           <DropdownMenuItem
             variant="destructive"

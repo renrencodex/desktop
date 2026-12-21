@@ -27,6 +27,7 @@ export interface ClientSession {
 export interface ClientHostConfig {
   readonly api: ApiClient;
   readonly apiBaseUrl: string;
+  readonly webBaseUrl?: string;
   readonly gatewayBaseUrl: string;
   readonly navigation: HostNavigation;
   readonly location: ClientLocation;

@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "policy": "desktop-public-v1",
   "source": {
-    "commit": "e390b9417e5a0394bba972c5e4ea2ee1ba4e77db",
+    "commit": "fb13c575f2dbf7f09d43fb30413f7afd9bb0bac2",
     "channel": "production"
   },
   "paths": [
@@ -20,7 +20,7 @@
   "files": {
     "apps/desktop/.env.example": "87ed11742942f030b63fa54811a3d6694da0d1a7c4cdfaf66348fa18ebefe82d",
     "apps/desktop/index.html": "eac75b77323a1569edff497db76ab5bd14bdfc176f33564dce194a25f4cf5e07",
-    "apps/desktop/package.json": "55e2c15e037ba9f41ef8b0caedcda7ee7727ca9d108c7c3e24549f7e6c3026b3",
+    "apps/desktop/package.json": "11189da3a7a3e70318ef38eaf930ea23b68435c274b777800951a9a96904f800",
     "apps/desktop/scripts/build-windows-release.test.ts": "9d4f4a4b0257d38ccd1263719c01845bc6c2122c707b08e71f3195263c09e789",
     "apps/desktop/scripts/build-windows-release.ts": "c1c614457becd3c025f4e233ae7a047cb06a9e083ccde3b61369b89a6f6a304b",
     "apps/desktop/scripts/file-preview-retry.ts": "88b1484d3e2bc412bc3e2b5a083c89e4e15ab8fcb29f71d421ad13f1ccb03c25",
@@ -75,7 +75,7 @@
     "apps/desktop/src/desktop-window-viewport.ts": "f80de053d220d70b0dd2904917d5d42f5154d7b30c115b81aede45b29f9f69ad",
     "apps/desktop/src/lifecycle.test.ts": "3e4d8e49ec205227dc6cc040c5f24e0f4b558b872b8de21fadc8787fd2caddb2",
     "apps/desktop/src/lifecycle.ts": "bb3479f22e9befddf163f94d51b06b1da0e37bb99a65f3b2e146ccdf0cf17318",
-    "apps/desktop/src/main.tsx": "86ae035398fd4f605fef8ef4b69020865fd3db0dce6f838e60355e7f3820cfba",
+    "apps/desktop/src/main.tsx": "1437e2898a7169d94ff751b4d279bf9643407f12d1828e12d8ca49085d54310b",
     "apps/desktop/src/oauth-callback.test.ts": "6969d2bd347382c3a03418a1b2db8d524f1522dd26a846ae0fac65aef19fa37e",
     "apps/desktop/src/oauth-callback.ts": "0d8a18bb9262d461fcda79bf089c608371ed851ada56c0bd3a0e2c4b471c4e53",
     "apps/desktop/src/styles.css": "c894b13d4b91e90ede43f851aa7ce049c1a3c22eb3625dccd240563fa2c064ce",
@@ -141,7 +141,7 @@
     "packages/native-client-ui/scripts/prepare-geist-fonts.ts": "1cbb5f2a75ec544895c63c779299eaaea5fc27fec656683f58108bf7676cf1e3",
     "packages/native-client-ui/scripts/prepare-ghostty-wasm.ts": "6b77780128241095813c6e848678b1a39f9af713b0c7a51188da7bda7ae6d90d",
     "packages/native-client-ui/scripts/prepare-pdfjs-assets.ts": "7f856f059654923df978c1cd129d84b3583d4bbb06d9824c6313cbe9091629cc",
-    "packages/native-client-ui/src/components/AppLayout.tsx": "cd120771d22e3d494b08bd8ce9c6893b569fd50cd5aa098a408bc53fd30f0bb3",
+    "packages/native-client-ui/src/components/AppLayout.tsx": "12f9b38f7949ee30d905d99a8558498d560b120d6dd1d4a0f75a4023ace2e44e",
     "packages/native-client-ui/src/components/ApplicationsWorkbench.tsx": "bec225b6fbab8b81ba1445131c405572685bdb620dd5356c5777c74fdd229659",
     "packages/native-client-ui/src/components/BrandLogo.test.tsx": "c07257327b758366695a386769f9bbda78a82b8154e676ac3e378169dbcba22d",
     "packages/native-client-ui/src/components/BrandLogo.tsx": "ca8dc941da73572c15be27b6ac108393778d48685ed6b3e6ef7dcdeefecd2840",
@@ -193,7 +193,7 @@
     "packages/native-client-ui/src/components/WorkbenchRuntime.tsx": "2dc8ef15842fda52a2fd91397efec86cb083e495b456b04da7dca0584957099d",
     "packages/native-client-ui/src/components/WorkspaceDeleteDialog.tsx": "7f617721d694d2c80247ffcb7c5b93bc61008d1f7ff2bbc8fed84bc677adf690",
     "packages/native-client-ui/src/components/WorkspaceDiffPanel.tsx": "66a45a35c28142ab15114bad5c2cc1cba5d57801348d534dec39b3d8d6c68a09",
-    "packages/native-client-ui/src/host.tsx": "c96fa1b12a456c63b4d3aa859b91872b91ae6bf347bf15f73603f2ee763582ca",
+    "packages/native-client-ui/src/host.tsx": "9b4c496f8384a1a0e0abf37f4391f681edb2cdf91f93a7d613f8f1919b97dbbc",
     "packages/native-client-ui/src/index.ts": "3f5a1a91c9385f40d2aa3b749aeee7a0aa0cebe92ecc20b7bb8680daa90a5378",
     "packages/native-client-ui/src/lib/abort-signals.test.ts": "431e52b11657855ae01cae15e60967717eb6032d36987436613ed08b5b4974db",
     "packages/native-client-ui/src/lib/abort-signals.ts": "109fb372a65b2a0d1ee8309b19925f2a76b2064f0f6f6cc8654bef477d1aa397",

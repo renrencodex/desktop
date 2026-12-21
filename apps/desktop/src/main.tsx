@@ -702,6 +702,7 @@ function AuthenticatedApp(props: {
     () => ({
       api,
       apiBaseUrl: desktopConfig.apiBaseUrl,
+      webBaseUrl: desktopConfig.webBaseUrl,
       gatewayBaseUrl: desktopConfig.gatewayWsUrl,
       navigation,
       location: { pathname, search },
@@ -736,6 +737,7 @@ function AuthenticatedApp(props: {
     [
       desktopConfig.apiBaseUrl,
       desktopConfig.gatewayWsUrl,
+      desktopConfig.webBaseUrl,
       navigation,
       nativeConnectorPath,
       onDiscardDraftAndLogin,
