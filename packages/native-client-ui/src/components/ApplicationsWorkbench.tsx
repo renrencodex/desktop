@@ -159,7 +159,7 @@ export function ApplicationsWorkbench(props: {
     <section className="h-full overflow-auto p-4" aria-label="应用目录">
       <h2 className="text-sm font-medium">应用</h2>
       <p className="mt-1 text-xs text-zinc-500">
-        {isCompact ? "点击图标打开，长按可新建实例。" : "双击图标打开，右键可新建实例。"}
+        {isCompact ? "点击卡片打开，长按可新建实例。" : "双击卡片打开，右键可新建实例。"}
       </p>
       {error && (
         <p role="alert" className="mt-2 text-xs text-red-400">
@@ -181,10 +181,11 @@ export function ApplicationsWorkbench(props: {
         <p className="mt-2 text-xs text-zinc-500">电脑通信暂时中断，恢复连接后可以运行应用。</p>
       )}
       <div
-        className="mt-4 grid gap-2"
-        style={{ gridTemplateColumns: "repeat(auto-fill,minmax(min(100%,14rem),1fr))" }}
+        className="mt-4 grid gap-2.5"
+        style={{ gridTemplateColumns: "repeat(auto-fill,minmax(min(100%,250px),1fr))" }}
       >
         {installedApps.map((app) => {
+          const deepseek = app.id === "claude" && app.name === "Claude Code for DeepSeek";
           const enabled =
             props.available &&
             connectionOnline === true &&
@@ -194,11 +195,11 @@ export function ApplicationsWorkbench(props: {
           return (
             <article
               key={app.id}
-              className="group flex min-w-0 items-center gap-2 rounded-lg border border-[var(--cm-border)] bg-[var(--cm-surface-panel)] p-2"
+              className="relative flex min-h-[76px] min-w-0 flex-col justify-center gap-1 rounded-[var(--cm-card-radius)] border border-[var(--cm-border)] bg-[var(--cm-surface-panel)] py-2.5 pr-3 pl-16 transition-colors has-enabled:hover:border-[var(--muted-foreground)] has-enabled:hover:bg-[var(--cm-surface-hover)]"
             >
               <ContextMenu>
                 <ContextMenuTrigger
-                  className="min-w-0 flex-1"
+                  className="min-w-0"
                   onClickCapture={(event) => {
                     if (event.currentTarget.hasAttribute("data-popup-open")) {
                       event.preventDefault();
@@ -208,7 +209,7 @@ export function ApplicationsWorkbench(props: {
                 >
                   <button
                     type="button"
-                    className="flex w-full min-w-0 items-center gap-3 rounded-md text-left transition-colors hover:text-[var(--cm-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cm-accent)] disabled:cursor-not-allowed disabled:opacity-45"
+                    className="block w-full text-left text-[13px] leading-[18px] font-medium text-foreground [overflow-wrap:anywhere] after:absolute after:inset-0 after:rounded-[var(--cm-card-radius)] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring active:after:bg-[var(--cm-accent-muted)] disabled:cursor-not-allowed disabled:opacity-45"
                     aria-label={`打开 ${app.name}`}
                     disabled={!enabled}
                     onDoubleClick={() => launch(app.id)}
@@ -216,12 +217,20 @@ export function ApplicationsWorkbench(props: {
                       if (isCompact || event.detail === 0) launch(app.id);
                     }}
                   >
-                    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-[var(--cm-border)] bg-[var(--cm-surface-hover)] text-[var(--foreground)] shadow-[var(--cm-panel-shadow)]">
-                      <CliAppIcon appId={app.id} icon={app.icon} size={28} />
+                    <span
+                      aria-hidden="true"
+                      className="absolute top-1/2 left-3 flex size-10 -translate-y-1/2 items-center justify-center rounded-[10px] bg-[var(--cm-accent-muted)] text-sm font-semibold data-[claude=true]:bg-orange-500/15 data-[claude=true]:text-orange-800 dark:data-[claude=true]:text-orange-300"
+                      data-claude={deepseek && !app.icon}
+                    >
+                      {app.icon ? (
+                        <CliAppIcon appId={app.id} icon={app.icon} size={26} />
+                      ) : deepseek ? (
+                        "CC"
+                      ) : (
+                        Array.from(app.name)[0]?.toUpperCase()
+                      )}
                     </span>
-                    <span className="min-w-0 flex-1 break-words text-xs leading-tight font-medium text-zinc-200">
-                      {app.name}
-                    </span>
+                    <span data-app-name>{app.name}</span>
                   </button>
                 </ContextMenuTrigger>
                 <ContextMenuContent>
@@ -230,9 +239,15 @@ export function ApplicationsWorkbench(props: {
                   </ContextMenuItem>
                 </ContextMenuContent>
               </ContextMenu>
-              {app.id === "claude" && app.name === "Claude Code for DeepSeek" && (
-                <DeepSeekKeyControl machineId={props.machineId} enabled={Boolean(enabled)} />
-              )}
+              {deepseek &&
+                props.active &&
+                (!isCompact || (mobileView === "applications" && !showConversation)) && (
+                  <DeepSeekKeyControl
+                    key={`${accountId}:${props.machineId}`}
+                    machineId={props.machineId}
+                    enabled={Boolean(enabled)}
+                  />
+                )}
             </article>
           );
         })}
