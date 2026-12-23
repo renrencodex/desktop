@@ -40,6 +40,8 @@ export interface WorkspaceDiffTreeGroup {
 export interface WorkspaceDiffRepositoryTree {
   readonly repositoryPath: string;
   /** undefined means that the connected Agent predates repository metadata. */
+  readonly currentBranch?: string;
+  readonly defaultBranch?: WorkspaceDiffRepository["defaultBranch"];
   readonly remoteUrl?: string | null;
   readonly workingTree?: WorkspaceDiffRepository["workingTree"];
   readonly sync?: WorkspaceDiffRepository["sync"];
@@ -68,7 +70,7 @@ export function workspaceRepositoryStatus(repository: WorkspaceDiffRepositoryTre
             : "与本地上游引用一致";
   } else if (sync?.state === "no-upstream") tracking = "未设置远程上游";
   else if (sync?.state === "unborn") tracking = "尚无提交";
-  else if (sync?.state === "detached") tracking = "游离 HEAD，无法判断推送状态";
+  else if (sync?.state === "detached") tracking = "无法判断推送状态";
   return `${workingTree} · ${tracking}`;
 }
 
@@ -195,6 +197,8 @@ export function buildWorkspaceDiffTree(
     string,
     {
       entries: WorkspaceDiffEntry[];
+      currentBranch?: string;
+      defaultBranch?: WorkspaceDiffRepository["defaultBranch"];
       remoteUrl?: string | null;
       workingTree?: WorkspaceDiffRepository["workingTree"];
       sync?: WorkspaceDiffRepository["sync"];
@@ -203,6 +207,8 @@ export function buildWorkspaceDiffTree(
   for (const repository of repositoryMetadata) {
     repositories.set(repository.repositoryPath ?? "", {
       entries: [],
+      currentBranch: repository.currentBranch,
+      defaultBranch: repository.defaultBranch,
       remoteUrl: repository.remoteUrl,
       workingTree: repository.workingTree,
       sync: repository.sync,
@@ -222,6 +228,8 @@ export function buildWorkspaceDiffTree(
     })
     .map(([repositoryPath, repository]) => ({
       repositoryPath,
+      ...(repository.currentBranch ? { currentBranch: repository.currentBranch } : {}),
+      ...(repository.defaultBranch ? { defaultBranch: repository.defaultBranch } : {}),
       ...(repository.remoteUrl !== undefined ? { remoteUrl: repository.remoteUrl } : {}),
       ...(repository.workingTree !== undefined ? { workingTree: repository.workingTree } : {}),
       ...(repository.sync !== undefined ? { sync: repository.sync } : {}),

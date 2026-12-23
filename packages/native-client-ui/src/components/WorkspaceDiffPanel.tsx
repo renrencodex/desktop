@@ -14,6 +14,7 @@ import {
   type WorkspaceDiffRepositoryTree,
   type WorkspaceDiffTreeNode,
 } from "@cloud-machine/workspace-ui/workspace-diff-tree";
+import { RepositoryBranchInfo } from "@cloud-machine/workspace-ui/repository-branch";
 import { api } from "../lib/api";
 import { userErrorMessage } from "../lib/user-error";
 
@@ -90,7 +91,6 @@ export function WorkspaceDiffPanel({
           {query.data && "当前显示上次结果，尚未更新"}
         </p>
       )}
-      {emptyMessage && <p className="text-zinc-500">{emptyMessage}</p>}
       {query.data?.truncated && (
         <p role="status" className="mb-3 text-amber-500">
           结果较大，仅显示部分变更（最多 1000 项或 1 MiB）
@@ -108,6 +108,7 @@ export function WorkspaceDiffPanel({
           ))}
         </div>
       )}
+      {emptyMessage && <p className="text-zinc-500">{emptyMessage}</p>}
     </section>
   );
 }
@@ -118,7 +119,7 @@ function treeIndent(depth: number): CSSProperties {
 
 function TreeBranch({
   label,
-  status,
+  repository,
   description,
   detail,
   icon,
@@ -128,7 +129,7 @@ function TreeBranch({
   children,
 }: {
   label: string;
-  status?: string;
+  repository?: WorkspaceDiffRepositoryTree;
   description?: string;
   detail?: ReactNode;
   icon: ReactNode;
@@ -157,12 +158,14 @@ function TreeBranch({
           <span className="block truncate" title={label}>
             {label}
           </span>
-          {status && (
+          {repository && <RepositoryBranchInfo repository={repository} />}
+          {repository && (
             <span
               data-repository-status
+              data-tree={repository.workingTree}
               className="block whitespace-normal break-words text-[10px] leading-3 text-zinc-400"
             >
-              {status}
+              {workspaceRepositoryStatus(repository)}
             </span>
           )}
           {description && (
@@ -198,7 +201,7 @@ function RepositoryBranch({
   return (
     <TreeBranch
       label={label}
-      status={workspaceRepositoryStatus(repository)}
+      repository={repository}
       description={description}
       detail={<span className="text-zinc-500">{repository.count}</span>}
       icon={<FolderGit2 size={13} className="shrink-0 text-emerald-500" aria-hidden="true" />}

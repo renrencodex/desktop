@@ -1,3 +1,4 @@
+import { RepositoryBranchInfo } from "./repository-branch";
 import type {
   ApiClient,
   Workspace,
@@ -617,7 +618,6 @@ function WorkspaceDiff(props: { api: ApiClient; workspaceId: string; active: boo
           {notice}
         </div>
       ))}
-      {emptyMessage && <div className="cm-shared-empty">{emptyMessage}</div>}
       {query.data.isGit && repositories.length > 0 && (
         <div className="cm-shared-diff-tree">
           {repositories.map((repository) => (
@@ -631,6 +631,7 @@ function WorkspaceDiff(props: { api: ApiClient; workspaceId: string; active: boo
           ))}
         </div>
       )}
+      {emptyMessage && <div className="cm-shared-empty">{emptyMessage}</div>}
     </div>
   );
 }
@@ -652,7 +653,7 @@ function sharedDiffIndent(depth: number): CSSProperties {
 
 function SharedDiffBranch(props: {
   label: string;
-  status?: string;
+  repository?: WorkspaceDiffRepositoryTree;
   description?: string;
   count?: number;
   kind: "repository" | "group" | "directory";
@@ -681,9 +682,14 @@ function SharedDiffBranch(props: {
           <span className="cm-shared-diff-label" title={props.label}>
             {props.label}
           </span>
-          {props.status && (
-            <span data-repository-status className="cm-shared-diff-repository-status">
-              {props.status}
+          {props.repository && <RepositoryBranchInfo repository={props.repository} />}
+          {props.repository && (
+            <span
+              data-repository-status
+              data-tree={props.repository.workingTree}
+              className="cm-shared-diff-repository-status"
+            >
+              {workspaceRepositoryStatus(props.repository)}
             </span>
           )}
           {props.description && (
@@ -712,7 +718,7 @@ function SharedDiffRepository(props: {
   return (
     <SharedDiffBranch
       label={props.repository.repositoryPath || "当前项目"}
-      status={workspaceRepositoryStatus(props.repository)}
+      repository={props.repository}
       description={description}
       count={props.repository.count}
       kind="repository"

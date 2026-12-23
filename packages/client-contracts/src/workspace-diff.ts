@@ -64,7 +64,14 @@ export const workspaceDiffRemoteUrlSchema = z
   .min(1)
   .max(4096)
   .refine((value) => !/[\0\r\n]/.test(value), "expected a single-line Git remote URL");
+const gitRefName = z
+  .string()
+  .min(1)
+  .max(512)
+  .refine((name) => !/[\p{Cc}]/u.test(name));
 export const workspaceDiffRepositorySchema = z.object({
+  currentBranch: gitRefName.optional(),
+  defaultBranch: z.object({ remote: gitRefName, name: gitRefName }).optional(),
   /** Relative repository root; omitted for the repository containing the Workspace root. */
   repositoryPath: workspaceDiffPathSchema.optional(),
   /** null means that the repository has no configured remote. */

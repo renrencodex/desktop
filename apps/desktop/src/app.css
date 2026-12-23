@@ -3,6 +3,7 @@
 @import "@cloud-machine/native-client-ui/styles.css";
 @import "./styles.css";
 @import "@cloud-machine/workspace-ui/file-search.css";
+@import "@cloud-machine/workspace-ui/repository-branch.css";
 @source "../../../packages/workspace-ui/src/file-preview-images.tsx";
 @source "../../../packages/workspace-ui/src/application-pane-split.tsx";
 @source "../../../packages/workspace-ui/src/deepseek-key-form.tsx";
