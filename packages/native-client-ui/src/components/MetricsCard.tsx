@@ -253,6 +253,7 @@ function MetricsCardSession({
             numericValue={latest.diskTotalBytes > 0}
           />
           <NetworkMetric
+            privateIpv4={latest.privateIpv4}
             receiveBytesPerSecond={latest.networkReceiveBytesPerSecond}
             transmitBytesPerSecond={latest.networkTransmitBytesPerSecond}
             receiveSeries={networkSeries.receive}
@@ -389,12 +390,14 @@ function MetricGauge({
 }
 
 function NetworkMetric({
+  privateIpv4,
   receiveBytesPerSecond,
   transmitBytesPerSecond,
   receiveSeries,
   transmitSeries,
   timestamps,
 }: {
+  privateIpv4?: string;
   receiveBytesPerSecond: number;
   transmitBytesPerSecond: number;
   receiveSeries: number[];
@@ -422,7 +425,13 @@ function NetworkMetric({
           </span>
         </span>
       </div>
-      <div className="mt-5 h-7">
+      <div className="flex h-5 items-center justify-between gap-2 text-xs">
+        <span className="text-zinc-500">内网 IP</span>
+        <span className="font-mono text-zinc-300 tabular-nums select-all">
+          {privateIpv4 ?? "—"}
+        </span>
+      </div>
+      <div className="h-7">
         {(receivePoints || transmitPoints) && (
           <svg
             aria-label="网络接收与发送速率趋势"

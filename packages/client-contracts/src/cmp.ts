@@ -62,6 +62,8 @@ export const systemMetricsResultSchema = z.object({
   diskTotalBytes: z.number().int().nonnegative(),
   /** 根文件系统已使用容量。 */
   diskUsedBytes: z.number().int().nonnegative(),
+  /** 默认路由网卡的内网 IPv4；缺失或无效时其余指标仍可用。 */
+  privateIpv4: z.ipv4().optional().catch(undefined),
   /** IPv4/IPv6 主路由表默认路由网卡集合在采样窗口内的每秒接收字节数。 */
   networkReceiveBytesPerSecond: z.number().int().nonnegative(),
   /** IPv4/IPv6 主路由表默认路由网卡集合在采样窗口内的每秒发送字节数。 */

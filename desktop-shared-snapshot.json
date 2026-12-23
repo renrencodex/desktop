@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "policy": "desktop-public-v1",
   "source": {
-    "commit": "952610209f5b143eede9e2f9f080a6894c881a6e",
+    "commit": "41491974293aa752220b68c89241b9b3333de55b",
     "channel": "production"
   },
   "paths": [
@@ -20,7 +20,7 @@
   "files": {
     "apps/desktop/.env.example": "87ed11742942f030b63fa54811a3d6694da0d1a7c4cdfaf66348fa18ebefe82d",
     "apps/desktop/index.html": "eac75b77323a1569edff497db76ab5bd14bdfc176f33564dce194a25f4cf5e07",
-    "apps/desktop/package.json": "722fc8872ff08a67d239c4fb2e1683a1f736d177436da0a5555955eb972652bb",
+    "apps/desktop/package.json": "ab819c0f2dbd59a3a129cc81e8d02b92c86bd2d909a2c8de0af973a6305b9847",
     "apps/desktop/scripts/build-windows-release.test.ts": "9d4f4a4b0257d38ccd1263719c01845bc6c2122c707b08e71f3195263c09e789",
     "apps/desktop/scripts/build-windows-release.ts": "c1c614457becd3c025f4e233ae7a047cb06a9e083ccde3b61369b89a6f6a304b",
     "apps/desktop/scripts/file-preview-retry.ts": "88b1484d3e2bc412bc3e2b5a083c89e4e15ab8fcb29f71d421ad13f1ccb03c25",
@@ -108,7 +108,7 @@
     "packages/api-client/tsconfig.json": "dca8aa10a3a274abffd618bbc98351bb6c06d8754a7193e59329963c87e3fbb6",
     "packages/client-contracts/package.json": "6676fc853b60ca9ec2cc17a3d0e868d260db376014c85d5d89c5ea05b6fbf770",
     "packages/client-contracts/src/cli-store.ts": "75ad915159c556f6c286240590cd31386c5961f70c664d085ac4024ee4ce64b3",
-    "packages/client-contracts/src/cmp.ts": "124dbab120169dd7160d25a1e601a4060a0137097242bd968ed7acbd089fdf99",
+    "packages/client-contracts/src/cmp.ts": "a15ab62df3db6bd8720a49ae9a092a9a72061a0721ed245dd26b8067c4c42916",
     "packages/client-contracts/src/file-search.ts": "b7269a96adb118bc868a4ac717f8bdc995069483ed794b7761258837e815d5a9",
     "packages/client-contracts/src/index.ts": "165e61bba5f273f3ffc1a4e4f0d63f3d19616b15cbf84aa6b84d857c2b747b9d",
     "packages/client-contracts/src/machine-connection.ts": "db8a2693e0998d270909928f732514ceca1d1287d389709d2d1033d07739e0fc",
@@ -162,7 +162,7 @@
     "packages/native-client-ui/src/components/MachineDeletionQuoteSummary.tsx": "d2f549164159c811d491755502297195c6254515105ad24d7e7be0566f9efcf4",
     "packages/native-client-ui/src/components/MachineImageSelect.tsx": "a6779386461094981077cd69430e6c707fd293f34a74343cd15caaeed041276b",
     "packages/native-client-ui/src/components/MachinePlanSelect.tsx": "4d99d54087af38fbd13ffbc488a17b87dd4ac43cdb93dd2865d168ad642e1643",
-    "packages/native-client-ui/src/components/MetricsCard.tsx": "d39503886c25b64fa34630ebbfe5bd878746abe438328e528dcb2962e4d52162",
+    "packages/native-client-ui/src/components/MetricsCard.tsx": "5687f3d5357e7d90323cec5b1ae1e164fd33d37c4b9d8f3d613801da073013bd",
     "packages/native-client-ui/src/components/MobileTitlebarPortal.tsx": "1ea98aea5987b60620ed492c78fe18b541123e330c36bef0c7e07715e7f366e8",
     "packages/native-client-ui/src/components/NotificationCenter.tsx": "f2e7779f08997cd9d801106ae4f3cc2870f37ac0d2a1f6f2d446ea3831b848a3",
     "packages/native-client-ui/src/components/OsLogo.test.tsx": "4255268eeb45bafc1b6c175f8d9575baacd508fda4f999b9b6d0d75672989272",
