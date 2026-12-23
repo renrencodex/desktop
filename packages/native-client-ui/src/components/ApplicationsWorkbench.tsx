@@ -28,6 +28,7 @@ import { destroyTerminalSession } from "../lib/terminal-channel";
 import { userErrorMessage } from "../lib/user-error";
 import { useAuthStore } from "../stores/auth";
 import { CliAppIcon } from "./CliAppIcon";
+import { DeepSeekKeyControl } from "./DeepSeekKeyControl";
 import { MobileTitlebarPortal } from "./MobileTitlebarPortal";
 import { Terminal } from "./Terminal";
 import {
@@ -179,7 +180,10 @@ export function ApplicationsWorkbench(props: {
       {props.available && connectionOnline === false && !connection.isPending && (
         <p className="mt-2 text-xs text-zinc-500">电脑通信暂时中断，恢复连接后可以运行应用。</p>
       )}
-      <div className="mt-4 grid grid-cols-[repeat(auto-fill,3.5rem)] gap-x-1.5 gap-y-2.5">
+      <div
+        className="mt-4 grid gap-2"
+        style={{ gridTemplateColumns: "repeat(auto-fill,minmax(min(100%,14rem),1fr))" }}
+      >
         {installedApps.map((app) => {
           const enabled =
             props.available &&
@@ -188,10 +192,13 @@ export function ApplicationsWorkbench(props: {
             canLaunchCliApp(inventory.data, app.id) &&
             !inventory.error;
           return (
-            <article key={app.id} className="group min-w-0 text-center">
+            <article
+              key={app.id}
+              className="group flex min-w-0 items-center gap-2 rounded-lg border border-[var(--cm-border)] bg-[var(--cm-surface-panel)] p-2"
+            >
               <ContextMenu>
                 <ContextMenuTrigger
-                  className="relative mx-auto w-fit"
+                  className="min-w-0 flex-1"
                   onClickCapture={(event) => {
                     if (event.currentTarget.hasAttribute("data-popup-open")) {
                       event.preventDefault();
@@ -201,7 +208,7 @@ export function ApplicationsWorkbench(props: {
                 >
                   <button
                     type="button"
-                    className="block rounded-[22%] transition-transform duration-150 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cm-accent)] focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950 active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-45 motion-reduce:transform-none"
+                    className="flex w-full min-w-0 items-center gap-3 rounded-md text-left transition-colors hover:text-[var(--cm-accent)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--cm-accent)] disabled:cursor-not-allowed disabled:opacity-45"
                     aria-label={`打开 ${app.name}`}
                     disabled={!enabled}
                     onDoubleClick={() => launch(app.id)}
@@ -209,8 +216,11 @@ export function ApplicationsWorkbench(props: {
                       if (isCompact || event.detail === 0) launch(app.id);
                     }}
                   >
-                    <span className="flex h-10 w-10 items-center justify-center rounded-[22%] border border-[var(--cm-border)] bg-[var(--cm-surface-panel)] text-[var(--foreground)] shadow-[var(--cm-panel-shadow)] transition-[background-color,box-shadow] group-hover:bg-[var(--cm-surface-hover)] group-hover:shadow-md sm:h-11 sm:w-11">
-                      <CliAppIcon appId={app.id} icon={app.icon} size={22} />
+                    <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-lg border border-[var(--cm-border)] bg-[var(--cm-surface-hover)] text-[var(--foreground)] shadow-[var(--cm-panel-shadow)]">
+                      <CliAppIcon appId={app.id} icon={app.icon} size={28} />
+                    </span>
+                    <span className="min-w-0 flex-1 break-words text-xs leading-tight font-medium text-zinc-200">
+                      {app.name}
                     </span>
                   </button>
                 </ContextMenuTrigger>
@@ -220,12 +230,9 @@ export function ApplicationsWorkbench(props: {
                   </ContextMenuItem>
                 </ContextMenuContent>
               </ContextMenu>
-              <p
-                className="mt-1.5 truncate px-0.5 text-[10px] leading-tight font-medium text-zinc-200"
-                title={app.name}
-              >
-                {app.name}
-              </p>
+              {app.id === "claude" && app.name === "Claude Code for DeepSeek" && (
+                <DeepSeekKeyControl machineId={props.machineId} enabled={Boolean(enabled)} />
+              )}
             </article>
           );
         })}

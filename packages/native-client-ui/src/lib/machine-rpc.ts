@@ -7,7 +7,7 @@
  * - 按 id 匹配 response（无乱序假设要求，逐条等待亦可并发）；
  * - call 默认 15s 超时（RPC_TIMEOUT）；断开/close 后 in-flight 请求全部 reject
  *   （code RPC_CLOSED），close() 会把 connState 复位为 idle，UI 显示断开提示可手动重连；
- * - gateway 侧 method 白名单为精确枚举（fs.* + system.info/metrics），
+ * - gateway 侧 method 白名单为精确枚举（fs.* + system.info/metrics + cli-store.set-deepseek-key），
  *   其余 METHOD_NOT_ALLOWED。
  */
 

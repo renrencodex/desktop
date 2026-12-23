@@ -11,6 +11,7 @@ export const CLIENT_CMP_METHODS = {
   FS_MKDIR: "fs.mkdir",
   FS_RENAME: "fs.rename",
   FS_REMOVE: "fs.remove",
+  CLI_STORE_SET_DEEPSEEK_KEY: "cli-store.set-deepseek-key",
 } as const;
 
 /** Client-visible method names; agent-only methods stay in the private protocol package. */
@@ -21,6 +22,16 @@ export const cmpErrorSchema = z.object({
   code: z.string().min(1),
   message: z.string(),
 });
+
+export const cliStoreSetDeepseekKeyParamsSchema = z.object({
+  apiKey: z
+    .string()
+    .min(16)
+    .max(512)
+    .regex(/^[\x21-\x7e]+$/),
+});
+
+export const cliStoreSetDeepseekKeyResultSchema = z.object({ configured: z.literal(true) });
 
 // --- system.info ---
 export const systemInfoResultSchema = z.object({
