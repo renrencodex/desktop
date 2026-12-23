@@ -11,6 +11,7 @@ export const CLIENT_CMP_METHODS = {
   FS_MKDIR: "fs.mkdir",
   FS_RENAME: "fs.rename",
   FS_REMOVE: "fs.remove",
+  CLI_STORE_SET_CODEX_DEEPSEEK_KEY: "cli-store.set-codex-deepseek-key",
   CLI_STORE_SET_DEEPSEEK_KEY: "cli-store.set-deepseek-key",
 } as const;
 
@@ -23,7 +24,7 @@ export const cmpErrorSchema = z.object({
   message: z.string(),
 });
 
-export const cliStoreSetDeepseekKeyParamsSchema = z.object({
+export const cliStoreSetDeepseekKeyParamsSchema = z.strictObject({
   apiKey: z
     .string()
     .min(16)

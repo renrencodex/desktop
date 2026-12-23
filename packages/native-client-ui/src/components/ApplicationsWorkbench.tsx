@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
+  CODEX_DEEPSEEK_MIN_CONTRACT_VERSION,
   DEFAULT_APPLICATION_PANE,
   type ApplicationPane,
   type CliAppId,
@@ -185,8 +186,12 @@ export function ApplicationsWorkbench(props: {
         style={{ gridTemplateColumns: "repeat(auto-fill,minmax(min(100%,250px),1fr))" }}
       >
         {installedApps.map((app) => {
-          const deepseek = app.id === "claude" && app.name === "Claude Code for DeepSeek";
+          const deepseek = app.id === "claude" || app.id === "codex-deepseek" ? app.id : null;
+          const needsUpgrade =
+            deepseek === "codex-deepseek" &&
+            (inventory.data?.agentContractVersion ?? 0) < CODEX_DEEPSEEK_MIN_CONTRACT_VERSION;
           const enabled =
+            !needsUpgrade &&
             props.available &&
             connectionOnline === true &&
             inventory.data?.online &&
@@ -220,12 +225,16 @@ export function ApplicationsWorkbench(props: {
                     <span
                       aria-hidden="true"
                       className="absolute top-1/2 left-3 flex size-10 -translate-y-1/2 items-center justify-center rounded-[10px] bg-[var(--cm-accent-muted)] text-sm font-semibold data-[claude=true]:bg-orange-500/15 data-[claude=true]:text-orange-800 dark:data-[claude=true]:text-orange-300"
-                      data-claude={deepseek && !app.icon}
+                      data-claude={deepseek === "claude" && !app.icon}
                     >
                       {app.icon ? (
                         <CliAppIcon appId={app.id} icon={app.icon} size={26} />
                       ) : deepseek ? (
-                        "CC"
+                        deepseek === "claude" ? (
+                          "CC"
+                        ) : (
+                          "CXD"
+                        )
                       ) : (
                         Array.from(app.name)[0]?.toUpperCase()
                       )}
@@ -239,10 +248,15 @@ export function ApplicationsWorkbench(props: {
                   </ContextMenuItem>
                 </ContextMenuContent>
               </ContextMenu>
+              {needsUpgrade && (
+                <span className="text-xs text-zinc-500">请升级电脑通信服务后使用</span>
+              )}
               {deepseek &&
+                !needsUpgrade &&
                 props.active &&
                 (!isCompact || (mobileView === "applications" && !showConversation)) && (
                   <DeepSeekKeyControl
+                    appId={deepseek}
                     key={`${accountId}:${props.machineId}`}
                     machineId={props.machineId}
                     enabled={Boolean(enabled)}

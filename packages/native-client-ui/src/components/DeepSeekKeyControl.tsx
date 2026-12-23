@@ -18,14 +18,32 @@ import {
   DialogHeader,
 } from "./ui/dialog";
 
-export function DeepSeekKeyControl(props: { machineId: string; enabled: boolean }) {
+const keyTargets = {
+  claude: {
+    name: "Claude Code for DeepSeek",
+    path: "/root/.claude/deepseek-key",
+    method: CMP_METHODS.CLI_STORE_SET_DEEPSEEK_KEY,
+  },
+  "codex-deepseek": {
+    name: "Codex for DeepSeek",
+    path: "/root/.codex-deepseek/deepseek-key",
+    method: CMP_METHODS.CLI_STORE_SET_CODEX_DEEPSEEK_KEY,
+  },
+} as const;
+
+export function DeepSeekKeyControl(props: {
+  machineId: string;
+  enabled: boolean;
+  appId: keyof typeof keyTargets;
+}) {
+  const target = keyTargets[props.appId];
   const { rpc, connState } = useMachineRpc(props.machineId, props.enabled);
   const accountId = useAuthStore((state) => state.user?.id);
   const connected = props.enabled && connState === "connected";
   const [open, setOpen] = useState(false);
   const [saving, setSaving] = useState(false);
   const client = useQueryClient();
-  const queryKey = ["deepseek-key-configured", accountId, props.machineId];
+  const queryKey = ["deepseek-key-configured", accountId, props.machineId, props.appId];
   const status = useQuery({
     queryKey,
     enabled: connected,
@@ -33,7 +51,7 @@ export function DeepSeekKeyControl(props: { machineId: string; enabled: boolean 
     retry: false,
     queryFn: async ({ signal }) => {
       // 只检查受管 VM 内的文件元数据，缓存中只保留布尔值。
-      const stat = await statFile(rpc, "/root/.claude/deepseek-key", signal);
+      const stat = await statFile(rpc, target.path, signal);
       return stat.exists && stat.type === "file" && (stat.size ?? 0) > 0;
     },
   });
@@ -57,7 +75,7 @@ export function DeepSeekKeyControl(props: { machineId: string; enabled: boolean 
         <DialogTrigger
           disabled={!connected}
           className="relative inline-flex min-h-7 items-center gap-1 rounded-md px-1.5 text-[11px] font-medium text-[var(--cm-link)] hover:bg-[var(--cm-accent-muted)] focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-45 pointer-coarse:min-h-9"
-          aria-label={`${action} Claude Code for DeepSeek API Key`}
+          aria-label={`${action} ${target.name} API Key`}
         >
           <KeyRound size={13} aria-hidden="true" />
           {action} Key
@@ -76,7 +94,7 @@ export function DeepSeekKeyControl(props: { machineId: string; enabled: boolean 
         <DialogHeader>
           <DialogTitle>{action} DeepSeek API Key</DialogTitle>
           <DialogDescription className="text-xs">
-            密钥只保存在这台云电脑中。更换时请重新填写，已保存的密钥不会回显。
+            此密钥仅供这台云电脑上的 {target.name} 使用，与其他应用分开保存。已保存的密钥不会回显。
           </DialogDescription>
         </DialogHeader>
         {open && (
@@ -87,9 +105,7 @@ export function DeepSeekKeyControl(props: { machineId: string; enabled: boolean 
             saveKey={async (params) => {
               setSaving(true);
               try {
-                cliStoreSetDeepseekKeyResultSchema.parse(
-                  await rpc.call(CMP_METHODS.CLI_STORE_SET_DEEPSEEK_KEY, params),
-                );
+                cliStoreSetDeepseekKeyResultSchema.parse(await rpc.call(target.method, params));
                 // 保存前发出的状态请求可能更晚返回。
                 await client.cancelQueries({ queryKey });
                 client.setQueryData(queryKey, true);

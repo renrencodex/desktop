@@ -446,11 +446,14 @@ export const DEFAULT_APPLICATION_PANE: ApplicationPane = {
 export const CLI_STORE_MIN_CONTRACT_VERSION = 13;
 export const CLI_STORE_CANCEL_MIN_CONTRACT_VERSION = 14;
 export const CLI_STORE_RETRY_MIN_CONTRACT_VERSION = 16;
+export const CODEX_DEEPSEEK_MIN_CONTRACT_VERSION = 28;
 export function supportsCliRecipe(
   recipe: CliRecipe,
   contractVersion: number,
   capabilities?: CliCapabilities,
 ): boolean {
+  if (recipe.app.id === "codex-deepseek" && contractVersion < CODEX_DEEPSEEK_MIN_CONTRACT_VERSION)
+    return false;
   if (contractVersion < CLI_STORE_MIN_CONTRACT_VERSION || !capabilities) return false;
   if (recipe.schemaVersion >= 2 && contractVersion < CLI_STORE_RETRY_MIN_CONTRACT_VERSION)
     return false;
