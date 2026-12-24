@@ -1,7 +1,7 @@
 .cm-git-branch,
 .cm-git-refs {
   display: block;
-  color: #a1a1aa;
+  color: var(--muted-foreground, inherit);
   font-size: 11px;
   line-height: 16px;
   white-space: normal;
@@ -19,7 +19,7 @@
   align-items: center;
   gap: 4px;
   min-width: 0;
-  color: #7dd3fc;
+  color: var(--foreground, inherit);
   font:
     600 12px/16px ui-monospace,
     monospace;
@@ -35,14 +35,12 @@
     500 10px/16px system-ui,
     sans-serif;
   background: #38bdf81a;
-  color: #7dd3fc;
+  color: var(--foreground, inherit);
 }
 .cm-git-role[data-role="main"] {
-  color: #6ee7b7;
   background: #34d3991a;
 }
 .cm-git-role[data-role="detached"] {
-  color: #fbbf24;
   background: #fbbf241a;
 }
 [data-repository-status][data-tree="clean"]::before {
