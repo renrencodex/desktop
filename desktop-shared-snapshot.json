@@ -2,7 +2,7 @@
   "schemaVersion": 2,
   "policy": "desktop-public-v1",
   "source": {
-    "commit": "8e65c932cdebab906501a8cf2093f2a21c8fd6a2",
+    "commit": "e93a272a94b66703826ad4940356bf4d4588c057",
     "channel": "production"
   },
   "paths": [
@@ -20,7 +20,7 @@
   "files": {
     "apps/desktop/.env.example": "87ed11742942f030b63fa54811a3d6694da0d1a7c4cdfaf66348fa18ebefe82d",
     "apps/desktop/index.html": "eac75b77323a1569edff497db76ab5bd14bdfc176f33564dce194a25f4cf5e07",
-    "apps/desktop/package.json": "bf86609c3651dda45b2faa4dae5ad71e1a50ed7dd8b729298dcc803766397774",
+    "apps/desktop/package.json": "798f2e3dbfcc0eacdca04c12cf470f2d09218956d3e6fb8e3ed549443a091f7c",
     "apps/desktop/scripts/build-windows-release.test.ts": "9d4f4a4b0257d38ccd1263719c01845bc6c2122c707b08e71f3195263c09e789",
     "apps/desktop/scripts/build-windows-release.ts": "c1c614457becd3c025f4e233ae7a047cb06a9e083ccde3b61369b89a6f6a304b",
     "apps/desktop/scripts/file-preview-retry.ts": "88b1484d3e2bc412bc3e2b5a083c89e4e15ab8fcb29f71d421ad13f1ccb03c25",
@@ -358,7 +358,7 @@
     "packages/workspace-ui/src/machine-metrics-cache.ts": "18f108a7d6f18d7d8f6ea443f9230e1eb382216ef9b02d0b1627f0a5b06c2749",
     "packages/workspace-ui/src/monaco.ts": "7d751ffa03634f5d63ded163380a55a373666c3dc780b8e4877b4e8bd19fedc2",
     "packages/workspace-ui/src/referral-bank-account.tsx": "79d3ea4efec4d12938e8abe947db56497dd965f5d3277a3217111405c2499360",
-    "packages/workspace-ui/src/repository-branch.css": "f14c1ebbf217159365278639deed5419798652c40741a128b587269721a4b0b1",
+    "packages/workspace-ui/src/repository-branch.css": "deee8fd0f898e1ca5a23c46feff5e27cac84db565fb858ed8b83b790b6bbdcc8",
     "packages/workspace-ui/src/repository-branch.tsx": "41fa3048b997487ad971d0fbdc713a165dd973632f2bc53200b75c9905b09b70",
     "packages/workspace-ui/src/styles.css": "6cf992d9b03389f4ea7e61ec50b572453cebb3429f137293556697442ad96c38",
     "packages/workspace-ui/src/terminal-canvas-paint.ts": "43cca7d1eed06206c8329002a7b5b151c5b77e0272938e59ad7fa041d5fdb1ae",
