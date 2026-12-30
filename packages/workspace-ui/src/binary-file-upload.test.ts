@@ -1,4 +1,4 @@
-import { describe, expect, test } from "bun:test";
+import { describe, expect, jest, test } from "bun:test";
 
 import {
   FILE_UPLOAD_PROTOCOL_VERSION,
@@ -9,7 +9,7 @@ import {
   FS_UPLOAD_WINDOW_BYTES,
 } from "@cloud-machine/client-contracts";
 
-import { openBinaryFileUploadSession } from "./binary-file-upload";
+import { BinaryFileUploadError, openBinaryFileUploadSession } from "./binary-file-upload";
 
 type Listener = (event: { data?: string | ArrayBuffer }) => void;
 
@@ -99,6 +99,74 @@ async function openSession(socket: FakeSocket) {
 }
 
 describe("binary file upload", () => {
+  test.each([
+    ["NotReadableError", "FILE_UPLOAD_LOCAL_READ_FAILED"],
+    ["NotFoundError", "FILE_UPLOAD_LOCAL_NOT_FOUND"],
+    ["NotAllowedError", "FILE_UPLOAD_LOCAL_FORBIDDEN"],
+    ["short read", "FILE_UPLOAD_LOCAL_CHANGED"],
+  ])("reports %s mid-upload without sending local exception details", async (failure, code) => {
+    const socket = new FakeSocket((message, current) => {
+      if (message.type === "open")
+        current.serverText({ type: "ready", transferId: message.transferId });
+      if (message.type === "cancel")
+        current.serverText({
+          type: "fileError",
+          transferId: message.transferId,
+          code: "FILE_UPLOAD_CANCELLED",
+          message: "cancelled",
+        });
+    });
+    const session = await openSession(socket);
+    const blob = {
+      size: Math.ceil(1.2 * 1024 ** 3),
+      slice(start: number, end: number) {
+        if (start === 0) return new Blob([new Uint8Array(end)]);
+        if (failure === "short read") return new Blob();
+        return {
+          arrayBuffer: async () => {
+            throw new DOMException("/private/path", failure);
+          },
+        };
+      },
+    } as Blob;
+    await expect(session.upload({ path: "/workspace/archive.zip", blob })).rejects.toMatchObject({
+      code,
+    });
+    expect(socket.binarySent).toHaveLength(1);
+    expect(socket.textSent).toHaveLength(2);
+    expect(socket.textSent.at(-1)).toEqual({
+      type: "cancel",
+      transferId: socket.textSent[0]!.transferId,
+      failureCode: code,
+    });
+    session.close();
+  });
+
+  test("a transfer can exceed ten minutes while acknowledgements keep it active", async () => {
+    const sent = Promise.withResolvers<Uint8Array>();
+    const socket = new FakeSocket((message, current) => {
+      if (message.type === "open")
+        current.serverText({ type: "ready", transferId: message.transferId });
+      if (message.type === "commit")
+        current.serverText({ type: "complete", transferId: message.transferId });
+    }, sent.resolve);
+    const session = await openSession(socket);
+    jest.useFakeTimers();
+    try {
+      const upload = session.upload({ path: "/workspace/slow.bin", blob: new Blob(["x"]) });
+      const id = transferId(await sent.promise);
+      jest.advanceTimersByTime(599_999);
+      socket.serverText({ type: "ack", transferId: id, bytes: 1 });
+      expect(socket.textSent.at(-1)?.type).toBe("finish");
+      jest.advanceTimersByTime(599_999);
+      socket.serverText({ type: "staged", transferId: id });
+      await expect(upload).resolves.toBe(1);
+    } finally {
+      session.close();
+      jest.useRealTimers();
+    }
+  });
+
   test("streams raw chunks, waits for staging, then runs the conflict check before commit", async () => {
     let openedId = "";
     let beforeCommit = false;
@@ -295,11 +363,15 @@ describe("binary file upload", () => {
         path: "/workspace/conflict.txt",
         blob: new Blob(["new"]),
         beforeCommit: () => {
-          throw new Error("editor changed");
+          throw new BinaryFileUploadError("FILE_UPLOAD_EDIT_CONFLICT", "editor changed");
         },
       }),
     ).rejects.toThrow("editor changed");
-    expect(socket.textSent.at(-1)).toMatchObject({ type: "cancel", transferId: id });
+    expect(socket.textSent.at(-1)).toEqual({
+      type: "cancel",
+      transferId: id,
+      failureCode: "FILE_UPLOAD_EDIT_CONFLICT",
+    });
     session.close();
   });
 });

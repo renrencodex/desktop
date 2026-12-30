@@ -27,6 +27,7 @@ const SETTINGS_SECTIONS = new Set<SettingsSection>([
   "orders",
   "referrals",
   "wallet",
+  "coupons",
 ]);
 
 function safeSegment(value: string): string | null {

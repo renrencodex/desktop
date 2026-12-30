@@ -1,3 +1,5 @@
+import { FILE_UPLOAD_ERROR_MESSAGES, localReadFailureCode } from "./file-upload-errors";
+
 export interface LocalDropFile {
   relativePath: string;
   file: File;
@@ -74,10 +76,6 @@ type OptionalEntryItem = DataTransferItem & {
 };
 
 type CapturedItem = { kind: "entry"; entry: FileSystemEntry } | { kind: "file"; file: File };
-
-function errorMessage(error: unknown): string {
-  return error instanceof Error && error.message ? error.message : "无法读取本地项目";
-}
 
 function validSegment(value: string): boolean {
   return (
@@ -210,7 +208,10 @@ export async function collectLocalDropManifest(
       }
     } catch (error) {
       if (signal?.aborted) throw error;
-      failures.push({ relativePath: path, message: errorMessage(error) });
+      failures.push({
+        relativePath: path,
+        message: FILE_UPLOAD_ERROR_MESSAGES[localReadFailureCode(error)],
+      });
     }
   };
 

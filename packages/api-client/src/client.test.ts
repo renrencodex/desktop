@@ -64,6 +64,19 @@ function createClient(
 }
 
 describe("请求构造", () => {
+  test("全部用量、单券抵扣和翻页均请求 Token 视图", async () => {
+    const { calls, fetchImpl } = mockFetch(() => jsonResponse(200, { items: [], next: null }));
+    const { client } = createClient(fetchImpl);
+    await client.model.usage();
+    await client.model.usage("c1");
+    await client.model.usage("c1", "30");
+    expect(calls.map(({ url }) => new URL(url).search)).toEqual([
+      "?view=tokens",
+      "?view=tokens&couponId=c1",
+      "?view=tokens&couponId=c1&before=30",
+    ]);
+  });
+
   test("公开价格目录不携带登录令牌且不触发认证刷新", async () => {
     const { calls, fetchImpl } = mockFetch(() =>
       jsonResponse(200, {

@@ -1,10 +1,13 @@
 "use client";
 
+import { ModelAppInfo, useModelSummary } from "@cloud-machine/workspace-ui/model-billing";
 import type { ReactNode } from "react";
 import { useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
   CODEX_DEEPSEEK_MIN_CONTRACT_VERSION,
+  RRCODEX_APP,
+  RRCODEX_MIN_CONTRACT_VERSION,
   DEFAULT_APPLICATION_PANE,
   type ApplicationPane,
   type CliAppId,
@@ -51,6 +54,7 @@ export function ApplicationsWorkbench(props: {
   pane?: ApplicationPane;
   onChange: (update: ApplicationPane | ((current: ApplicationPane) => ApplicationPane)) => void;
   onShowWorkspace: () => void;
+  onShowModelUsage: () => void;
   children: (visible: boolean, applicationsContent: ReactNode | null) => ReactNode;
 }) {
   const pane = props.pane ?? DEFAULT_APPLICATION_PANE;
@@ -92,6 +96,12 @@ export function ApplicationsWorkbench(props: {
   });
   const apps = mergeCliCatalog(catalog.data ?? [], inventory.data?.installations ?? []);
   const installedApps = sortInstalledCliApps(apps, inventory.data?.installations ?? []);
+  const model = useModelSummary(
+    { api, accountId },
+    applicationSurfaceActive && installedApps.some((a) => a.id === RRCODEX_APP),
+  );
+  const authorized = model.data?.grantedMachineIds.includes(props.machineId) ?? false;
+  const grantBusy = useRef(false);
   const [terminalFocusRequest, setTerminalFocusRequest] = useState(0);
   const [closingInstanceId, setClosingInstanceId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -137,6 +147,24 @@ export function ApplicationsWorkbench(props: {
     setError(null);
   };
 
+  const changeGrant = async (enable: boolean, fresh = false) => {
+    if (grantBusy.current) return;
+    grantBusy.current = true;
+    try {
+      await api.model.setGrant(props.machineId, enable);
+      const next = await model.refetch();
+      if (enable && next.data?.grantedMachineIds.includes(props.machineId))
+        launch(RRCODEX_APP, fresh);
+    } catch (e) {
+      setError(userErrorMessage(e, "更新云电脑授权失败"));
+    } finally {
+      grantBusy.current = false;
+    }
+  };
+  const openApp = (appId: CliAppId, fresh = false) => {
+    if (appId === RRCODEX_APP && !authorized) void changeGrant(true, fresh);
+    else launch(appId, fresh);
+  };
   const closeInstance = (id: string) => {
     if (closingInstanceIdRef.current) return;
     closingInstanceIdRef.current = id;
@@ -188,10 +216,13 @@ export function ApplicationsWorkbench(props: {
         {installedApps.map((app) => {
           const deepseek = app.id === "claude" || app.id === "codex-deepseek" ? app.id : null;
           const needsUpgrade =
-            deepseek === "codex-deepseek" &&
-            (inventory.data?.agentContractVersion ?? 0) < CODEX_DEEPSEEK_MIN_CONTRACT_VERSION;
+            (deepseek === "codex-deepseek" &&
+              (inventory.data?.agentContractVersion ?? 0) < CODEX_DEEPSEEK_MIN_CONTRACT_VERSION) ||
+            (app.id === RRCODEX_APP &&
+              (inventory.data?.agentContractVersion ?? 0) < RRCODEX_MIN_CONTRACT_VERSION);
           const enabled =
             !needsUpgrade &&
+            (app.id !== RRCODEX_APP || model.data?.enabled) &&
             props.available &&
             connectionOnline === true &&
             inventory.data?.online &&
@@ -217,9 +248,9 @@ export function ApplicationsWorkbench(props: {
                     className="block w-full text-left text-[13px] leading-[18px] font-medium text-foreground [overflow-wrap:anywhere] after:absolute after:inset-0 after:rounded-[var(--cm-card-radius)] focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-ring active:after:bg-[var(--cm-accent-muted)] disabled:cursor-not-allowed disabled:opacity-45"
                     aria-label={`打开 ${app.name}`}
                     disabled={!enabled}
-                    onDoubleClick={() => launch(app.id)}
+                    onDoubleClick={() => openApp(app.id)}
                     onClick={(event) => {
-                      if (isCompact || event.detail === 0) launch(app.id);
+                      if (isCompact || event.detail === 0) openApp(app.id);
                     }}
                   >
                     <span
@@ -243,13 +274,23 @@ export function ApplicationsWorkbench(props: {
                   </button>
                 </ContextMenuTrigger>
                 <ContextMenuContent>
-                  <ContextMenuItem disabled={!enabled} onClick={() => launch(app.id, true)}>
+                  <ContextMenuItem disabled={!enabled} onClick={() => openApp(app.id, true)}>
                     新建实例
                   </ContextMenuItem>
                 </ContextMenuContent>
               </ContextMenu>
               {needsUpgrade && (
                 <span className="text-xs text-zinc-500">请升级电脑通信服务后使用</span>
+              )}
+              {app.id === RRCODEX_APP && !needsUpgrade && (
+                <ModelAppInfo
+                  data={model.data}
+                  enabled={!!enabled}
+                  authorized={authorized}
+                  onOpen={() => openApp(app.id)}
+                  onRevoke={() => void changeGrant(false)}
+                  onDetails={props.onShowModelUsage}
+                />
               )}
               {deepseek &&
                 !needsUpgrade &&

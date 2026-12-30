@@ -1,11 +1,12 @@
 import type { User } from "@cloud-machine/api-client";
 
 export type SettingsSection =
-  "account" | "wallet" | "orders" | "notifications" | "referrals" | "about";
+  "account" | "wallet" | "coupons" | "orders" | "notifications" | "referrals" | "about";
 
 export const SETTINGS_PATHS = {
   account: "/settings",
   wallet: "/settings/wallet",
+  coupons: "/settings/coupons",
   orders: "/settings/orders",
   notifications: "/settings/notifications",
   referrals: "/settings/referrals",

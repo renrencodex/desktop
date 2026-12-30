@@ -12,6 +12,7 @@ import {
   Settings2,
   UserRound,
   WalletCards,
+  Tickets,
 } from "lucide-react";
 import { useEffect, useState, type MouseEvent } from "react";
 
@@ -33,6 +34,8 @@ import {
   type ReferralCenterTab,
   type SettingsSection,
 } from "../lib/settings";
+import { ModelBillingPanel } from "@cloud-machine/workspace-ui/model-billing";
+import { api } from "../lib/api";
 import { useAuthStore } from "../stores/auth";
 import { useWorkbenchStore } from "../stores/workbench";
 import { NotificationsSettings, OrdersSettings, WalletSettings } from "./BillingSettings";
@@ -41,6 +44,7 @@ import { ReferralSettings } from "./ReferralSettings";
 const SETTINGS_MENU = [
   { id: "account", label: "账户", href: SETTINGS_PATHS.account, icon: UserRound },
   { id: "wallet", label: "余额与充值", href: SETTINGS_PATHS.wallet, icon: WalletCards },
+  { id: "coupons", label: "我的算力券", href: SETTINGS_PATHS.coupons, icon: Tickets },
   { id: "orders", label: "订单", href: SETTINGS_PATHS.orders, icon: ReceiptText },
   { id: "notifications", label: "消息", href: SETTINGS_PATHS.notifications, icon: Bell },
   { id: "referrals", label: "推广中心", href: SETTINGS_PATHS.referrals, icon: Gift },
@@ -136,6 +140,17 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
           <div className="mx-auto w-full max-w-[960px]">
             {section === "account" && <AccountSettings />}
             {section === "wallet" && <WalletSettings />}
+            {section === "coupons" && (
+              <ModelBillingPanel
+                key={user?.id}
+                api={api}
+                accountId={user?.id}
+                showUsage={searchParams?.get("view") === "usage"}
+                onRecharge={() =>
+                  router.push(settingsPathWithReturnTo(SETTINGS_PATHS.wallet, returnTo))
+                }
+              />
+            )}
             {section === "orders" && <OrdersSettings />}
             {section === "notifications" && <NotificationsSettings />}
             {section === "referrals" && hasReferralProgram && (

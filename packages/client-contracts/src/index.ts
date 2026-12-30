@@ -17,3 +17,4 @@ export * from "./cli-store";
 export * from "./referral-bank";
 export * from "./referral-domain";
 export * from "./rescue";
+export * from "./model-billing";

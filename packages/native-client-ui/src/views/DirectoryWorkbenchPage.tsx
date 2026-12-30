@@ -14,6 +14,7 @@ import {
   recordWorkspaceNavigation,
   updateWorkbenchApplicationPane,
 } from "@cloud-machine/workspace-ui";
+import { SETTINGS_PATHS, settingsPathWithReturnTo } from "../lib/settings";
 import { ApplicationsWorkbench } from "../components/ApplicationsWorkbench";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { FileDiff, FolderTree, Globe2, LayoutGrid, Plus, TerminalSquare, X } from "lucide-react";
@@ -709,6 +710,11 @@ export function DirectoryWorkbenchPage(props: {
       keepConnected={props.retainTerminalConnection ?? visible}
       pane={layout.applicationPane}
       onShowWorkspace={showWorkspaceTab}
+      onShowModelUsage={() => {
+        const returnTo = searchParamsString ? `${pathname}?${searchParamsString}` : pathname;
+        const href = settingsPathWithReturnTo(SETTINGS_PATHS.coupons, returnTo);
+        router.push(href + (href.includes("?") ? "&" : "?") + "view=usage");
+      }}
       onChange={(update) => setLayout((current) => updateWorkbenchApplicationPane(current, update))}
     >
       {(workspaceVisible, applicationsContent) => (

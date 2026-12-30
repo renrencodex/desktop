@@ -94,7 +94,7 @@ export type TerminalScrollPositionState = z.infer<typeof terminalScrollPositionS
 // fs namespace（Phase 3 切片 2，设计文档 12.1 fs + 15 文件管理）
 // ---------------------------------------------------------------------------
 //
-// upload 由客户端用 fs.write（首块 truncate，后续块 offset 追加）实现；
+// upload 自 v20 起由 fs.upload 协调独立的二进制流。
 // download 自 v18 起由 fs.download 建立控制面，数据通过 CMP WebSocket 二进制帧传输。
 
 /** 单块原始字节上限：2MiB（base64 后 ≈2.8MB，连信封仍低于 gateway 4MB maxPayload）。 */
@@ -112,6 +112,9 @@ export const FS_ERROR_NOT_DIRECTORY = "FS_NOT_DIRECTORY";
 export const FS_ERROR_IS_DIRECTORY = "FS_IS_DIRECTORY";
 export const FS_ERROR_ALREADY_EXISTS = "FS_ALREADY_EXISTS";
 export const FS_ERROR_INVALID = "FS_INVALID";
+export const FS_ERROR_NO_SPACE = "FS_NO_SPACE";
+export const FS_ERROR_QUOTA_EXCEEDED = "FS_QUOTA_EXCEEDED";
+export const FS_ERROR_READ_ONLY = "FS_READ_ONLY";
 export const FS_DOWNLOAD_ERROR_CHANGED = "FILE_DOWNLOAD_CHANGED";
 export const FS_DOWNLOAD_ERROR_LIMIT_REACHED = "FILE_DOWNLOAD_LIMIT_REACHED";
 export const FS_DOWNLOAD_ERROR_INVALID = "FILE_DOWNLOAD_INVALID";
@@ -149,8 +152,8 @@ export const FS_UPLOAD_WINDOW_BYTES = 4 * 1024 * 1024;
 export const FS_UPLOAD_CLIENT_MAX_CONCURRENT = 3;
 /** 每台机器同时存在的上传句柄上限（Gateway 与 Agent 双重执行）。 */
 export const FS_UPLOAD_MAX_CONCURRENT = 8;
-/** 握手、数据、暂存或提交阶段连续无进度的滑动期限。 */
-export const FS_UPLOAD_IDLE_TIMEOUT_MS = 60_000;
+/** 单文件传输、暂存和提交阶段连续无进度的滑动期限。 */
+export const FS_UPLOAD_IDLE_TIMEOUT_MS = 600_000;
 export const FS_UPLOAD_BINARY_MAGIC = "RCFU";
 export const FS_UPLOAD_BINARY_VERSION = 1;
 /** RCFU + version + raw UUID。 */
@@ -481,6 +484,18 @@ export const fsUploadCloseEventDataSchema = z.discriminatedUnion("ok", [
 const fileUploadTransferIdSchema = z.uuid();
 const fileUploadTransferControlSchema = z.object({ transferId: fileUploadTransferIdSchema });
 
+/** 仅用于区分主动取消和客户端故障，不接收本地路径或原始异常。 */
+export const fileUploadClientFailureSchema = z.enum([
+  "FILE_UPLOAD_LOCAL_READ_FAILED",
+  "FILE_UPLOAD_LOCAL_NOT_FOUND",
+  "FILE_UPLOAD_LOCAL_FORBIDDEN",
+  "FILE_UPLOAD_LOCAL_CHANGED",
+  "FILE_UPLOAD_EDIT_CONFLICT",
+  "FILE_UPLOAD_CONNECTION_LOST",
+  FS_UPLOAD_ERROR_STALLED,
+]);
+export type FileUploadClientFailure = z.infer<typeof fileUploadClientFailureSchema>;
+
 /** 浏览器 → Gateway 的批量上传控制消息；文件内容只允许走带 transferId 的二进制帧。 */
 export const fileUploadClientMessageSchema = z.discriminatedUnion("type", [
   z.object({
@@ -491,7 +506,10 @@ export const fileUploadClientMessageSchema = z.discriminatedUnion("type", [
   }),
   fileUploadTransferControlSchema.extend({ type: z.literal("finish") }),
   fileUploadTransferControlSchema.extend({ type: z.literal("commit") }),
-  fileUploadTransferControlSchema.extend({ type: z.literal("cancel") }),
+  fileUploadTransferControlSchema.extend({
+    type: z.literal("cancel"),
+    failureCode: fileUploadClientFailureSchema.optional(),
+  }),
 ]);
 
 /** Gateway → 浏览器的批量上传控制消息。 */

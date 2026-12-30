@@ -7,6 +7,7 @@
  * - 变更类请求自动带 x-requested-with: fetch（API CSRF 校验，见 apps/api server.ts）；
  * - 错误统一映射为 ApiError（code/message/status）。
  */
+import { MODEL_USAGE_VIEW } from "@cloud-machine/client-contracts/model-billing";
 import type {
   CliApp,
   CliOperation,
@@ -407,6 +408,7 @@ export function createApiClient(options: ApiClientOptions) {
         verificationCode: string;
         password: string;
         displayName: string;
+        invitationCode?: string;
       }) =>
         authCookieRequest<AuthResponse>("/api/v1/auth/register", {
           method: "POST",
@@ -470,6 +472,38 @@ export function createApiClient(options: ApiClientOptions) {
       },
       refresh: () => refreshAccessToken(),
       revoke: () => revokeNativeSession("mobile"),
+    },
+    invitations: {
+      status: () =>
+        request<import("@cloud-machine/client-contracts").InvitationStatus>(
+          "/api/v1/registration-invitations",
+        ),
+      link: () =>
+        request<import("@cloud-machine/client-contracts").InvitationLink>(
+          "/api/v1/registration-invitations/link",
+          { method: "PUT" },
+        ),
+    },
+    model: {
+      summary: () =>
+        request<import("@cloud-machine/client-contracts").ModelSummary>("/api/v1/model/summary"),
+      coupons: () =>
+        request<import("@cloud-machine/client-contracts").ModelCoupon[]>("/api/v1/compute-coupons"),
+      usage: (couponId?: string, before?: string) => {
+        const query = new URLSearchParams({ view: MODEL_USAGE_VIEW });
+        if (couponId) query.set("couponId", couponId);
+        if (before) query.set("before", before);
+        return request<import("@cloud-machine/client-contracts").ModelUsagePage>(
+          "/api/v1/model/usage?" + query.toString(),
+        );
+      },
+      setGrant: (machineId: string, enabled: boolean) =>
+        request<{ ok: true }>("/api/v1/model/grants", {
+          method: "PUT",
+          body: { machineId, enabled },
+        }),
+      setLimit: (dailyLimitCents: number | null) =>
+        request<{ ok: true }>("/api/v1/model/limits", { method: "PUT", body: { dailyLimitCents } }),
     },
     account: {
       getQuota: () => request<AccountQuota>("/api/v1/account/quota"),

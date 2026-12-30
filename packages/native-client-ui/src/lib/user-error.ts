@@ -1,5 +1,6 @@
 import { isApiError } from "@cloud-machine/api-client";
 import { MAX_MACHINE_SNAPSHOTS } from "@cloud-machine/client-contracts";
+import { FILE_UPLOAD_ERROR_MESSAGES } from "@cloud-machine/workspace-ui/file-upload-errors";
 
 const ERROR_MESSAGES: Record<string, string> = {
   WORKSPACE_DIFF_UNSUPPORTED: "当前电脑需要升级 machine-agentd 后才能查看文件变动",
@@ -121,13 +122,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   FS_IS_DIRECTORY: "该路径是文件夹，无法按文件读取",
   FS_NOT_DIRECTORY: "该路径不是文件夹",
   FS_TOO_LARGE: "文件过大，无法直接打开",
-  FILE_UPLOAD_STALLED: "上传已停止：长时间没有传输进度，请重试",
-  FILE_UPLOAD_LIMIT_REACHED: "这台电脑正在处理过多上传，请稍后重试",
-  FILE_UPLOAD_INVALID: "上传数据校验失败，请重新上传",
-  FILE_UPLOAD_CANCELLED: "上传已取消",
-  FILE_UPLOAD_BACKPRESSURE: "电脑上传通道拥塞，请稍后重试",
-  FILE_UPLOAD_CONNECTION_LOST: "上传通道已断开，请重试",
-  FILE_UPLOAD_ERROR: "上传通道异常，请重试",
+  ...FILE_UPLOAD_ERROR_MESSAGES,
   FILE_DOWNLOAD_STALLED: "下载已停止：长时间未收到新数据，请重试",
   FILE_DOWNLOAD_CHANGED: "文件或目录在下载期间发生变化，请重新下载",
   FILE_DOWNLOAD_LIMIT_REACHED: "这台电脑正在处理过多下载，请稍后重试",

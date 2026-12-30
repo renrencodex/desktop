@@ -68,6 +68,7 @@ import {
   fsResolveResultSchema,
   type FsStatResult,
 } from "@cloud-machine/client-contracts";
+import { BinaryFileUploadError } from "@cloud-machine/workspace-ui/binary-file-upload";
 import {
   collectLocalDropManifest,
   hasLocalFileItems,
@@ -1852,7 +1853,10 @@ export function FilesPanel({
                     current?.kind === "ready" &&
                     (current.saving || current.value !== current.savedContent)
                   ) {
-                    throw new Error("目标文件在上传期间产生了未保存修改");
+                    throw new BinaryFileUploadError(
+                      "FILE_UPLOAD_EDIT_CONFLICT",
+                      "目标文件在上传期间产生了未保存修改",
+                    );
                   }
                 },
                 onProgress: (written) => {
@@ -1892,7 +1896,7 @@ export function FilesPanel({
               }
               failures.push({
                 relativePath: item.relativePath,
-                message: userErrorMessage(error, "上传失败"),
+                message: userErrorMessage(error, "文件未能上传，请检查本地文件和目标目录后重试"),
               });
             } finally {
               uploadingPathsRef.current.delete(targetPath);
@@ -1931,7 +1935,7 @@ export function FilesPanel({
           message: `上传已取消：已完成 ${succeededFiles}/${totalFiles} 个文件；已完成内容和已创建目录予以保留`,
         });
       } else {
-        const message = userErrorMessage(error, "上传失败");
+        const message = userErrorMessage(error, "无法完成上传，请检查连接并重新选择文件");
         setActionError(
           isFatalUploadTransportError(error)
             ? `上传中断：已完成 ${succeededFiles}/${totalFiles} 个文件；${message}`

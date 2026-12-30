@@ -7,9 +7,11 @@ import {
   FS_UPLOAD_CLIENT_MAX_CONCURRENT,
   FS_UPLOAD_IDLE_TIMEOUT_MS,
   FS_UPLOAD_WINDOW_BYTES,
+  fileUploadClientFailureSchema,
   fileUploadServerMessageSchema,
   type FileUploadServerMessage,
 } from "@cloud-machine/client-contracts";
+import { FILE_UPLOAD_ERROR_MESSAGES, localReadFailureCode } from "./file-upload-errors";
 
 const WS_OPEN = 1;
 const WS_CLOSING = 2;
@@ -68,6 +70,22 @@ function connectionLost(message: string): BinaryFileUploadError {
 
 function invalid(message: string): BinaryFileUploadError {
   return new BinaryFileUploadError("FILE_UPLOAD_INVALID", message);
+}
+
+async function readUploadChunk(blob: Blob, start: number, end: number): Promise<Uint8Array> {
+  let payload: Uint8Array;
+  try {
+    payload = new Uint8Array(await blob.slice(start, end).arrayBuffer());
+  } catch (error) {
+    const code = localReadFailureCode(error);
+    throw new BinaryFileUploadError(code, FILE_UPLOAD_ERROR_MESSAGES[code]);
+  }
+  if (payload.byteLength !== end - start)
+    throw new BinaryFileUploadError(
+      "FILE_UPLOAD_LOCAL_CHANGED",
+      FILE_UPLOAD_ERROR_MESSAGES.FILE_UPLOAD_LOCAL_CHANGED,
+    );
+  return payload;
 }
 
 function uuidBytes(value: string): Uint8Array {
@@ -328,14 +346,11 @@ export class BinaryFileUploadSession {
           transfer.sent + chunkBytes,
           transfer.sent + available,
         );
-        const payload = new Uint8Array(
-          await transfer.options.blob.slice(transfer.sent, end).arrayBuffer(),
-        );
+        const payload = await readUploadChunk(transfer.options.blob, transfer.sent, end);
         if (transfer.terminal) return;
         transfer.options.signal?.throwIfAborted();
-        if (payload.byteLength !== end - transfer.sent) throw invalid("读取本地文件数据不完整");
         transfer.sent = end;
-        this.socket.send(fileUploadFrame(transfer.id, payload));
+        this.send(fileUploadFrame(transfer.id, payload));
         this.armIdle(transfer);
       }
       this.maybeFinish(transfer);
@@ -365,15 +380,23 @@ export class BinaryFileUploadSession {
 
   private cancelTransfer(transfer: Transfer, reason: unknown): void {
     if (transfer.terminal) return;
-    if (this.socket.readyState === WS_OPEN) {
-      try {
-        this.sendJson({ type: "cancel", transferId: transfer.id });
-      } catch {
-        // finishTransfer below reports the original, more useful reason.
-      }
-    }
+    const failure =
+      reason instanceof BinaryFileUploadError
+        ? fileUploadClientFailureSchema.safeParse(reason.code)
+        : null;
     this.ignoredTransfers.add(transfer.id);
     this.finishTransfer(transfer, reason);
+    if (this.socket.readyState === WS_OPEN) {
+      try {
+        this.sendJson({
+          type: "cancel",
+          transferId: transfer.id,
+          failureCode: failure?.success ? failure.data : undefined,
+        });
+      } catch {
+        // The local error already settled the transfer.
+      }
+    }
   }
 
   private finishTransfer(transfer: Transfer, error: unknown | null): void {
@@ -404,8 +427,16 @@ export class BinaryFileUploadSession {
   }
 
   private sendJson(message: Record<string, unknown>): void {
+    this.send(JSON.stringify(message));
+  }
+
+  private send(data: string | ArrayBuffer): void {
     if (this.closed || this.socket.readyState !== WS_OPEN) throw connectionLost("上传通道已断开");
-    this.socket.send(JSON.stringify(message));
+    try {
+      this.socket.send(data);
+    } catch {
+      throw connectionLost("上传数据发送失败");
+    }
   }
 
   private readonly onError = (): void => this.failChannel(connectionLost("上传通道发生错误"));

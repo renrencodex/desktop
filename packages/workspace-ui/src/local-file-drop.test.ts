@@ -25,7 +25,7 @@ function failingFileEntry(name: string): FileSystemFileEntry {
     isFile: true,
     isDirectory: false,
     file: (_success: FileCallback, error?: ErrorCallback) =>
-      error?.(new DOMException("本地文件不可读")),
+      error?.(new DOMException("sensitive local path", "NotAllowedError")),
   } as FileSystemFileEntry;
 }
 
@@ -74,7 +74,7 @@ describe("local file drop manifest", () => {
     ]);
     expect(await manifest.files[0]!.file.text()).toBe("hidden");
     expect(manifest.failures).toEqual([
-      { relativePath: "project/locked", message: "本地文件不可读" },
+      { relativePath: "project/locked", message: "没有读取本地文件的权限，请检查权限后重新选择" },
     ]);
     expect(manifest.directoryEntriesSupported).toBe(true);
   });

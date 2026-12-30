@@ -181,7 +181,10 @@ export function WalletSettings() {
 
   return (
     <div className="space-y-5">
-      <SectionHeading title="余额与充值" description="微信充值到账户余额，用于购买或续费编程机" />
+      <SectionHeading
+        title="余额与充值"
+        description="账户余额可用于购买或续费编程机，以及人人Codex 模型消费"
+      />
 
       <section className="grid gap-3 sm:grid-cols-2">
         <div className="cm-panel p-4 sm:p-5">
@@ -274,10 +277,16 @@ export function WalletSettings() {
                   </div>
                   <div className="text-right">
                     <p
-                      className={`text-xs font-medium ${item.availableDeltaCents >= 0 ? "text-emerald-500" : "text-zinc-200"}`}
+                      className={`text-xs font-medium ${item.availableDeltaCents >= 0 && !item.type.startsWith("model_") ? "text-emerald-500" : "text-zinc-200"}`}
                     >
-                      {item.availableDeltaCents >= 0 ? "+" : ""}
-                      {yuan(item.availableDeltaCents)}
+                      {item.type === "model_hold"
+                        ? "冻结 " + yuan(item.frozenDeltaCents)
+                        : item.type === "model_release"
+                          ? "解冻 " + yuan(-item.frozenDeltaCents)
+                          : item.type === "model_settlement"
+                            ? yuan(item.availableDeltaCents + item.frozenDeltaCents)
+                            : (item.availableDeltaCents >= 0 ? "+" : "") +
+                              yuan(item.availableDeltaCents)}
                     </p>
                     <p className="mt-1 text-[10px] text-zinc-600">
                       余额 {yuan(item.availableAfterCents)}

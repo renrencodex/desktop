@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { RRCODEX_APP } from "./model-billing";
 
 export const cliAppIdSchema = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/);
 export type CliAppId = z.infer<typeof cliAppIdSchema>;
@@ -447,11 +448,13 @@ export const CLI_STORE_MIN_CONTRACT_VERSION = 13;
 export const CLI_STORE_CANCEL_MIN_CONTRACT_VERSION = 14;
 export const CLI_STORE_RETRY_MIN_CONTRACT_VERSION = 16;
 export const CODEX_DEEPSEEK_MIN_CONTRACT_VERSION = 28;
+export const RRCODEX_MIN_CONTRACT_VERSION = 29;
 export function supportsCliRecipe(
   recipe: CliRecipe,
   contractVersion: number,
   capabilities?: CliCapabilities,
 ): boolean {
+  if (recipe.app.id === RRCODEX_APP && contractVersion < RRCODEX_MIN_CONTRACT_VERSION) return false;
   if (recipe.app.id === "codex-deepseek" && contractVersion < CODEX_DEEPSEEK_MIN_CONTRACT_VERSION)
     return false;
   if (contractVersion < CLI_STORE_MIN_CONTRACT_VERSION || !capabilities) return false;
