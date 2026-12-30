@@ -3,9 +3,10 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   CLI_STORE_CANCEL_MIN_CONTRACT_VERSION,
   CLI_STORE_MIN_CONTRACT_VERSION,
+  RRCODEX_APP,
   type CliAppId,
 } from "@cloud-machine/client-contracts";
-import { ChevronDown, ChevronUp, ScrollText } from "lucide-react";
+import { ChevronDown, ChevronUp, ScrollText, Ticket } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { api } from "../lib/api";
 import { userErrorMessage } from "../lib/user-error";
@@ -226,15 +227,26 @@ export function CliStorePanel({
               ? null
               : installed?.error;
           return (
-            <article key={app.id} className="rounded border border-zinc-800 p-3">
-              <div className="flex items-center gap-3">
-                <CliAppIcon appId={app.id} icon={app.icon} />
-                <div>
-                  <h3 className="text-xs font-medium">{app.name}</h3>
-                  <span className="text-[10px] text-zinc-500">
-                    {installed?.installed ? (installed.version ?? "需要检查") : "未安装"}
-                  </span>
+            <article key={app.id} className="@container rounded border border-zinc-800 p-3">
+              <div className="flex flex-col-reverse items-start gap-1 @min-[12rem]:flex-row">
+                <div className="flex min-w-0 items-center gap-3">
+                  <CliAppIcon appId={app.id} icon={app.icon} />
+                  <div className="min-w-0 wrap-anywhere">
+                    <h3 className="text-xs font-medium">{app.name}</h3>
+                    <span className="text-[10px] text-zinc-500">
+                      {installed?.installed ? (installed.version ?? "需要检查") : "未安装"}
+                    </span>
+                  </div>
                 </div>
+                {app.id === RRCODEX_APP && (
+                  <span
+                    className="-mt-3 -mr-3 ml-auto inline-flex shrink-0 items-center gap-1 rounded-tr-[3px] rounded-bl-lg border-b border-l border-amber-900 bg-amber-950/80 px-2 py-0.5 text-[10px] leading-4 font-medium whitespace-nowrap text-amber-400"
+                    title="可使用算力券抵扣人人Codex的模型用量"
+                  >
+                    <Ticket size={13} aria-hidden="true" />
+                    支持算力券
+                  </span>
+                )}
               </div>
               <p className="mt-2 min-h-8 text-xs text-zinc-500">
                 {app.description}

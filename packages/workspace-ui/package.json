@@ -11,6 +11,7 @@
     "./application-pane-split": "./src/application-pane-split.tsx",
     "./back-dismiss": "./src/back-dismiss.ts",
     "./invitation": "./src/invitation/InvitationButton.tsx",
+    "./invitation-hero.webp": "./src/invitation/invitation-hero.webp",
     "./invitation-poster": "./src/invitation/invitation-poster.ts",
     "./model-billing": "./src/model-billing.tsx",
     "./deepseek-key-form": "./src/deepseek-key-form.tsx",

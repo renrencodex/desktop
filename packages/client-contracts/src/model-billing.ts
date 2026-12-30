@@ -79,6 +79,16 @@ export const invitationLinkSchema = z.object({
 export type InvitationStatus = z.infer<typeof invitationStatusSchema>;
 export type InvitationLink = z.infer<typeof invitationLinkSchema>;
 
+export const registrationOfferSchema = z.object({
+  tokens: z.number().int().positive(),
+  days: z.number().int().positive(),
+  endsAt: z.iso.datetime(),
+});
+export const registrationOfferResponseSchema = z.object({
+  offer: registrationOfferSchema.nullable(),
+});
+export type RegistrationOffer = z.infer<typeof registrationOfferSchema>;
+
 export const couponViewSchema = z.object({
   id: z.string(),
   name: z.string(),

@@ -98,6 +98,19 @@ describe("请求构造", () => {
     expect(calls[0]!.headers.authorization).toBeUndefined();
   });
 
+  test("注册礼不发送登录令牌，拒绝访问时保留会话并跳过刷新", async () => {
+    const { calls, fetchImpl } = mockFetch(() => jsonResponse(401, {}));
+    const { client, getToken } = createClient(fetchImpl);
+    await expect(client.auth.registrationOffer()).rejects.toMatchObject({ status: 401 });
+    expect(calls).toHaveLength(1);
+    expect(calls[0]).toMatchObject({
+      method: "GET",
+      url: "http://api.test/api/v1/public/registration-offer",
+    });
+    expect(calls[0]!.headers.authorization).toBeUndefined();
+    expect(getToken()).toBe("token-1");
+  });
+
   test("消息摘要限制条数并通过幂等全部已读接口更新状态", async () => {
     const { calls, fetchImpl } = mockFetch((call) =>
       call.method === "GET"

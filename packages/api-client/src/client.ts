@@ -7,7 +7,10 @@
  * - 变更类请求自动带 x-requested-with: fetch（API CSRF 校验，见 apps/api server.ts）；
  * - 错误统一映射为 ApiError（code/message/status）。
  */
-import { MODEL_USAGE_VIEW } from "@cloud-machine/client-contracts/model-billing";
+import {
+  MODEL_USAGE_VIEW,
+  registrationOfferResponseSchema,
+} from "@cloud-machine/client-contracts/model-billing";
 import type {
   CliApp,
   CliOperation,
@@ -129,6 +132,7 @@ export interface ApiClientOptions {
 }
 
 interface RequestOptions {
+  signal?: AbortSignal;
   method?: string;
   body?: unknown;
   headers?: Record<string, string>;
@@ -205,6 +209,7 @@ export function createApiClient(options: ApiClientOptions) {
       method,
       headers,
       body,
+      signal: init.signal,
       // Web 需要 HttpOnly refresh cookie；Desktop 跨 Origin 只使用响应体 refresh token，
       // 明确 omit，避免 CORS 依赖 Access-Control-Allow-Credentials。
       credentials: nativeRefreshEnabled ? "omit" : "include",
@@ -371,6 +376,14 @@ export function createApiClient(options: ApiClientOptions) {
           body: input,
           skipAuthRetry: true,
         }),
+      registrationOffer: async (signal?: AbortSignal) =>
+        registrationOfferResponseSchema.parse(
+          await request<unknown>("/api/v1/public/registration-offer", {
+            signal,
+            skipAuthRetry: true,
+            omitAccessToken: true,
+          }),
+        ),
       sendRegistrationCode: (input: { email: string }) =>
         request<RegistrationCodeResponse>("/api/v1/auth/registration-code", {
           method: "POST",
