@@ -3,13 +3,46 @@
 import { ArrowLeft, Check, Copy, Download, LoaderCircle, RotateCw } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 
-import type { InvitationPosterAction } from "@cloud-machine/platform-api";
+import {
+  INVITATION_POSTER_MAX_BYTES,
+  type InvitationPosterAction,
+} from "@cloud-machine/platform-api";
 import type { InvitationButtonProps } from "./InvitationButton";
 import styles from "./InvitationButton.module.css";
 
-type Poster = { blob: Blob; url: string; signal: AbortSignal };
+type Poster = { jpeg: Blob; url: string; signal: AbortSignal };
 type ExportState =
   "idle" | "copying" | "copied" | "copy-failed" | "saving" | "saved" | "save-failed";
+
+function browserClipboardType() {
+  if (typeof ClipboardItem === "undefined" || typeof navigator.clipboard?.write !== "function")
+    return null;
+  if (ClipboardItem.supports?.("image/jpeg")) return "image/jpeg";
+  return !ClipboardItem.supports || ClipboardItem.supports("image/png") ? "image/png" : null;
+}
+
+// 只在浏览器剪贴板不接受 JPEG 时转换，预览和保存始终使用同一份 JPG。
+function clipboardPng(image: HTMLImageElement) {
+  if (!image.naturalWidth) throw new Error("海报尚未加载");
+  const canvas = document.createElement("canvas");
+  canvas.width = 720;
+  canvas.height = 1280;
+  try {
+    const ctx = canvas.getContext("2d", { alpha: false });
+    if (!ctx) throw new Error("无法创建剪贴板画布");
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+    // 繁忙工作区中 toBlob 可能等待数秒才执行，缩小后同步编码可保留点击手势。
+    const url = canvas.toDataURL("image/png");
+    const binary = atob(url.slice(url.indexOf(",") + 1));
+    if (!binary.length || binary.length > INVITATION_POSTER_MAX_BYTES)
+      throw new Error("无法复制海报");
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return new Blob([bytes], { type: "image/png" });
+  } finally {
+    canvas.width = canvas.height = 0;
+  }
+}
 
 export function InvitationPoster({
   dialog: { DialogDescription, DialogTitle },
@@ -27,15 +60,14 @@ export function InvitationPoster({
   onBack: () => void;
 }) {
   const back = useRef<HTMLButtonElement>(null);
+  const preview = useRef<HTMLImageElement>(null);
+  const [previewReady, setPreviewReady] = useState(false);
   const [result, setResult] = useState<Poster | "loading" | "error">("loading");
   const poster = typeof result === "object" ? result : null;
   const [state, setState] = useState<ExportState>("idle");
   const busy = state === "saving" || state === "copying";
-  const canCopy =
-    !!desktop ||
-    (typeof ClipboardItem !== "undefined" &&
-      typeof navigator.clipboard?.write === "function" &&
-      (typeof ClipboardItem.supports !== "function" || ClipboardItem.supports("image/png")));
+  const clipboardType = desktop ? null : browserClipboardType();
+  const canCopy = !!desktop || !!clipboardType;
 
   useEffect(() => {
     back.current?.focus();
@@ -45,10 +77,10 @@ export function InvitationPoster({
     let url: string | undefined;
     void import("./invitation-poster")
       .then(({ generateInvitationPoster }) => generateInvitationPoster(shareUrl, signal))
-      .then((blob) => {
+      .then((jpeg) => {
         if (signal.aborted) return;
-        url = URL.createObjectURL(blob);
-        setResult({ url, blob, signal });
+        url = URL.createObjectURL(jpeg);
+        setResult({ url, jpeg, signal });
       })
       .catch(() => {
         if (!signal.aborted) setResult("error");
@@ -70,13 +102,15 @@ export function InvitationPoster({
     setState(action === "copy" ? "copying" : "saving");
     try {
       if (desktop) {
-        const png = new Uint8Array(await poster.blob.arrayBuffer());
+        const jpeg = new Uint8Array(await poster.jpeg.arrayBuffer());
         // 读取大图期间可能已切换账号、离开预览或到达活动截止时间。
         if (poster.signal.aborted || !canShare()) return;
-        await desktop.exportInvitationPoster(action, png);
+        await desktop.exportInvitationPoster(action, jpeg);
       } else {
-        // 直接在点击事件内写入已生成的 PNG，保留 Safari 要求的用户手势。
-        await navigator.clipboard.write([new ClipboardItem({ "image/png": poster.blob })]);
+        if (!clipboardType || !preview.current) throw new Error("无法复制海报");
+        const data = clipboardType === "image/jpeg" ? poster.jpeg : clipboardPng(preview.current);
+        if (!canShare()) return;
+        await navigator.clipboard.write([new ClipboardItem({ [clipboardType]: data })]);
       }
       setState(action === "copy" ? "copied" : "saved");
     } catch {
@@ -118,9 +152,11 @@ export function InvitationPoster({
           </div>
         ) : (
           <img
+            ref={preview}
             data-invitation-poster
             src={result.url}
             alt="人人Codex 邀请海报，玩儿游戏不如做游戏，双倍快乐。"
+            onLoad={() => setPreviewReady(true)}
             onError={() => setResult("error")}
           />
         )}
@@ -129,7 +165,7 @@ export function InvitationPoster({
         <button
           type="button"
           onClick={() => void exportPoster("copy")}
-          disabled={!poster || !canCopy || busy}
+          disabled={!poster || !canCopy || busy || (clipboardType === "image/png" && !previewReady)}
           aria-live="polite"
         >
           {state === "copied" ? <Check size={16} /> : <Copy size={16} />}
@@ -148,7 +184,7 @@ export function InvitationPoster({
         ) : (
           <a
             href={poster?.url}
-            download="人人Codex-邀请海报.png"
+            download="人人Codex-邀请海报.jpg"
             onClick={(event) => {
               if (!canShare()) event.preventDefault();
             }}

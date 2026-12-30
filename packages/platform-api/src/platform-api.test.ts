@@ -66,7 +66,7 @@ describe("createWebPlatformApi", () => {
 });
 
 describe("createTauriPlatformApi", () => {
-  test("Desktop 海报仅提交动作和有界 PNG，拒绝空文件与超大文件", async () => {
+  test("Desktop 海报仅提交动作和有界 JPEG，拒绝空文件、PNG 与超大文件", async () => {
     const calls: unknown[] = [];
     const api = createTauriPlatformApi({
       invoke: async (name, args) => {
@@ -77,16 +77,19 @@ describe("createTauriPlatformApi", () => {
       createChannel: () => ({}),
     });
     expect(hasCapability(api, "invitation-poster")).toBe(true);
-    const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+    const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
     await api.exportInvitationPoster("copy", bytes);
     await api.exportInvitationPoster("save", bytes);
     await expect(api.exportInvitationPoster("save", new Uint8Array())).rejects.toThrow();
     await expect(
-      api.exportInvitationPoster("copy", new Uint8Array(9 * 1024 * 1024 + 1)),
+      api.exportInvitationPoster("copy", new Uint8Array([0x89, 0x50, 0x4e, 0x47])),
     ).rejects.toThrow();
+    const oversized = new Uint8Array(3_000_001);
+    oversized.set(bytes);
+    await expect(api.exportInvitationPoster("copy", oversized)).rejects.toThrow();
     expect(calls).toEqual([
-      ["export_invitation_poster", { request: { action: "copy", pngBase64: "iVBORw==" } }],
-      ["export_invitation_poster", { request: { action: "save", pngBase64: "iVBORw==" } }],
+      ["export_invitation_poster", { request: { action: "copy", jpegBase64: "/9j/2Q==" } }],
+      ["export_invitation_poster", { request: { action: "save", jpegBase64: "/9j/2Q==" } }],
     ]);
   });
 

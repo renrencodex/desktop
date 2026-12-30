@@ -10,6 +10,7 @@
 import {
   MODEL_USAGE_VIEW,
   registrationOfferResponseSchema,
+  type RegistrationOfferQuery,
 } from "@cloud-machine/client-contracts/model-billing";
 import type {
   CliApp,
@@ -376,14 +377,16 @@ export function createApiClient(options: ApiClientOptions) {
           body: input,
           skipAuthRetry: true,
         }),
-      registrationOffer: async (signal?: AbortSignal) =>
-        registrationOfferResponseSchema.parse(
-          await request<unknown>("/api/v1/public/registration-offer", {
+      registrationOffer: async (signal?: AbortSignal, query?: RegistrationOfferQuery) => {
+        const search = query?.includeInvitation ? "?includeInvitation=1" : "";
+        return registrationOfferResponseSchema.parse(
+          await request<unknown>(`/api/v1/public/registration-offer${search}`, {
             signal,
             skipAuthRetry: true,
             omitAccessToken: true,
           }),
-        ),
+        );
+      },
       sendRegistrationCode: (input: { email: string }) =>
         request<RegistrationCodeResponse>("/api/v1/auth/registration-code", {
           method: "POST",

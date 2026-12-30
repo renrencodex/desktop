@@ -84,9 +84,15 @@ export const registrationOfferSchema = z.object({
   days: z.number().int().positive(),
   endsAt: z.iso.datetime(),
 });
+export const registrationOfferQuerySchema = z.object({
+  includeInvitation: z.literal("1").optional().describe("同时预览邀请人奖励"),
+});
 export const registrationOfferResponseSchema = z.object({
   offer: registrationOfferSchema.nullable(),
+  invitation: invitationCampaignSchema.pick({ tokens: true, endsAt: true }).optional(),
 });
+export type RegistrationOfferQuery = z.infer<typeof registrationOfferQuerySchema>;
+export type RegistrationOfferResponse = z.infer<typeof registrationOfferResponseSchema>;
 export type RegistrationOffer = z.infer<typeof registrationOfferSchema>;
 
 export const couponViewSchema = z.object({

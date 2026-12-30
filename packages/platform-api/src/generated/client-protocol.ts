@@ -6,7 +6,7 @@ export type ClipboardWriteRequest = { text: string };
 
 export type InvitationPosterAction = "copy" | "save";
 
-export type InvitationPosterRequest = { action: InvitationPosterAction; pngBase64: string };
+export type InvitationPosterRequest = { action: InvitationPosterAction; jpegBase64: string };
 
 export type NotificationRequest = { title: string; body: string | null };
 

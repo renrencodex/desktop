@@ -24,7 +24,7 @@ pub enum InvitationPosterAction {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct InvitationPosterRequest {
     pub action: InvitationPosterAction,
-    pub png_base64: String,
+    pub jpeg_base64: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
@@ -212,13 +212,14 @@ mod tests {
 
     #[test]
     fn invitation_poster_accepts_only_image_and_action() {
-        let request = serde_json::json!({"action":"copy","pngBase64":"abc"});
+        let request = serde_json::json!({"action":"copy","jpegBase64":"abc"});
         let result: InvitationPosterRequest = serde_json::from_value(request.clone()).unwrap();
         assert_eq!(result.action, InvitationPosterAction::Copy);
         assert_eq!(serde_json::to_value(result).unwrap(), request);
         for invalid in [
-            serde_json::json!({"action":"read","pngBase64":"abc"}),
-            serde_json::json!({"action":"save","pngBase64":"abc","path":"other.png"}),
+            serde_json::json!({"action":"read","jpegBase64":"abc"}),
+            serde_json::json!({"action":"save","pngBase64":"abc"}),
+            serde_json::json!({"action":"save","jpegBase64":"abc","path":"other.jpg"}),
         ] {
             assert!(serde_json::from_value::<InvitationPosterRequest>(invalid).is_err());
         }

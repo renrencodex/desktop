@@ -19,6 +19,8 @@ import {
   useState,
   useSyncExternalStore,
   type ComponentType,
+  type ReactElement,
+  type ReactNode,
   type Ref,
 } from "react";
 
@@ -39,6 +41,9 @@ export interface InvitationButtonProps {
     DialogDescription: ComponentType<BaseDialog.Description.Props>;
   };
   desktop?: Pick<PlatformApi, "clipboard" | "exportInvitationPoster">;
+  /** 宿主可替换入口按钮，弹窗及活动状态仍由此组件管理。 */
+  renderTrigger?: (tokens: number) => ReactElement;
+  fallback?: ReactNode;
   onCoupons: () => boolean;
   userErrorMessage: (error: unknown, fallback: string) => string;
   toastError: (message: string) => void;
@@ -356,6 +361,8 @@ export function InvitationButton({
   toastError,
   userErrorMessage,
   onCoupons,
+  renderTrigger,
+  fallback = null,
 }: InvitationButtonProps) {
   const { Dialog, DialogTrigger, DialogContent, DialogTitle, DialogDescription } = dialog;
   const [view, setView] = useState<InvitationView>("closed");
@@ -412,7 +419,7 @@ export function InvitationButton({
     poster ? backToDetails : () => setView("closed"),
     poster ? "invitation-poster" : "registration-invitation",
   );
-  if (!campaign && !open) return null;
+  if (!campaign && !open) return fallback;
   return (
     <Dialog
       open={open}
@@ -421,23 +428,29 @@ export function InvitationButton({
         else setView(next ? "details" : "closed");
       }}
     >
-      <DialogTrigger
-        render={
-          <button
-            className={styles.trigger}
-            data-invitation-trigger
-            type="button"
-            aria-label="邀请注册"
-            title="邀请注册，得 100 万 Token"
-          />
-        }
-      >
-        <span className={styles.pill}>
-          <GiftMark />
-          <span className={styles.label}>邀请注册</span>
-          <span className={styles.badge}>100万</span>
-        </span>
-      </DialogTrigger>
+      {campaign ? (
+        <DialogTrigger
+          render={
+            renderTrigger?.(campaign.tokens) ?? (
+              <button
+                className={styles.trigger}
+                data-invitation-trigger
+                type="button"
+                aria-label="邀请注册"
+                title="邀请注册，得 100 万 Token"
+              >
+                <span className={styles.pill}>
+                  <GiftMark />
+                  <span className={styles.label}>邀请注册</span>
+                  <span className={styles.badge}>100万</span>
+                </span>
+              </button>
+            )
+          }
+        />
+      ) : (
+        fallback
+      )}
       <DialogContent className={styles.dialog} data-poster={poster ? "" : undefined}>
         {poster ? (
           <InvitationPoster

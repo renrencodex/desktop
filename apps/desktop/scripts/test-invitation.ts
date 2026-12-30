@@ -240,16 +240,27 @@ async function check(page: Page, scenario: Scenario) {
   await dialog.getByRole("button", { name: "保存图片" }).click();
   await expect(dialog.getByText("已保存", { exact: true })).toBeVisible();
   const result = await poster.evaluate(async (image: HTMLImageElement) => {
-    const png = new Uint8Array(await (await fetch(image.src)).arrayBuffer());
-    const actions = window.invitationTest.images.map(({ action, pngBase64 }) => {
-      const data = atob(pngBase64);
-      return data.length === png.length && png.every((b, i) => b === data.charCodeAt(i))
+    const blob = await (await fetch(image.src)).blob();
+    const jpeg = new Uint8Array(await blob.arrayBuffer());
+    const actions = window.invitationTest.images.map(({ action, jpegBase64 }) => {
+      const data = atob(jpegBase64);
+      return data.length === jpeg.length && jpeg.every((b, i) => b === data.charCodeAt(i))
         ? action
         : "mismatch";
     });
-    return { size: [image.naturalWidth, image.naturalHeight], actions };
+    return {
+      type: blob.type,
+      bytes: blob.size,
+      signature: Array.from(jpeg.subarray(0, 3)),
+      size: [image.naturalWidth, image.naturalHeight],
+      actions,
+    };
   });
-  expect(result).toEqual({ size: [1080, 1920], actions: ["copy", "save"] });
+  expect(result.type).toBe("image/jpeg");
+  expect(result.bytes).toBeLessThan(1_000_000);
+  expect(result.signature).toEqual([0xff, 0xd8, 0xff]);
+  expect(result.size).toEqual([1080, 1920]);
+  expect(result.actions).toEqual(["copy", "save"]);
   if (scenario === "domain") await page.goBack();
   else await page.keyboard.press("Escape");
   await expect(dialog.getByRole("button", { name: "生成手机海报" })).toBeFocused();

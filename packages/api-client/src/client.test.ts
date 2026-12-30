@@ -111,6 +111,21 @@ describe("请求构造", () => {
     expect(getToken()).toBe("token-1");
   });
 
+  test("首页可匿名预览邀请奖励，兼容仅返回注册礼的旧服务", async () => {
+    const invitation = { tokens: 1_000_000, endsAt: "2027-02-01T00:00:00Z" } as const;
+    const { calls, fetchImpl } = mockFetch((_, index) =>
+      jsonResponse(200, index === 0 ? { offer: null, invitation } : { offer: null }),
+    );
+    const { client } = createClient(fetchImpl);
+    const preview = () => client.auth.registrationOffer(undefined, { includeInvitation: "1" });
+    expect(await preview()).toEqual({ offer: null, invitation });
+    expect(calls[0]!.url).toBe(
+      "http://api.test/api/v1/public/registration-offer?includeInvitation=1",
+    );
+    expect(calls[0]!.headers.authorization).toBeUndefined();
+    expect(await preview()).toEqual({ offer: null });
+  });
+
   test("消息摘要限制条数并通过幂等全部已读接口更新状态", async () => {
     const { calls, fetchImpl } = mockFetch((call) =>
       call.method === "GET"

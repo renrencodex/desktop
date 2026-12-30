@@ -12,7 +12,7 @@ import type {
   MobileDownloadWriterResponse,
   SecureStorageKey,
 } from "./generated/client-protocol";
-import { unsupportedCapability, type PlatformApi } from "./index";
+import { INVITATION_POSTER_MAX_BYTES, unsupportedCapability, type PlatformApi } from "./index";
 
 /** @tauri-apps/api/core 的 invoke 签名；注入以避免本包直接依赖 Tauri 运行时。 */
 export type TauriInvoke = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
@@ -73,10 +73,14 @@ export function createTauriPlatformApi({
     },
     exportInvitationPoster:
       kind === "desktop"
-        ? async (action, png) => {
-            if (png.byteLength === 0 || png.byteLength > 9 * 1024 * 1024)
-              throw new Error("invalid invitation poster size");
-            const request: InvitationPosterRequest = { action, pngBase64: bytesToBase64(png) };
+        ? async (action, jpeg) => {
+            if (
+              jpeg.byteLength > INVITATION_POSTER_MAX_BYTES ||
+              jpeg[0] !== 0xff ||
+              jpeg[1] !== 0xd8
+            )
+              throw new Error("invalid invitation poster");
+            const request: InvitationPosterRequest = { action, jpegBase64: bytesToBase64(jpeg) };
             await invoke<void>("export_invitation_poster", { request });
           }
         : unsupportedCapability("invitation-poster"),
