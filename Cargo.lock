@@ -3588,8 +3588,10 @@ dependencies = [
 name = "renrencodex-desktop"
 version = "0.0.0"
 dependencies = [
+ "base64 0.22.1",
  "client-native",
  "dbus",
+ "image",
  "keyring",
  "serde_json",
  "tauri",

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useSyncExternalStore } from "react";
 import { bindVisualViewport, VIEWPORT_SYNC_EVENT } from "./visual-viewport";
 import { desktopLayoutGate, getDesktopLayoutState } from "./desktop-layout-state";
 
@@ -147,78 +147,7 @@ export function useOnlineStatus(): boolean {
   );
 }
 
-const HISTORY_LAYER_STATE_KEY = "__cmDismissibleLayer";
-let historyLayerSequence = 0;
-const activeHistoryLayers = new Set<string>();
-
-export function hasActiveDismissibleHistoryLayer(): boolean {
-  return activeHistoryLayers.size > 0;
-}
-
-/**
- * Adds a same-page history entry while a mobile drawer is open. The first browser
- * back gesture consumes that entry and dismisses the drawer instead of leaving
- * the current screen. The returned callback releases the layer for a navigation
- * that will replace the temporary history entry.
- */
-export function useBackDismiss(open: boolean, onDismiss: () => void, name: string): () => void {
-  const dismissRef = useRef(onDismiss);
-  const layerTokenRef = useRef<string | null>(null);
-  const layerActiveRef = useRef(false);
-
-  const releaseForNavigation = useCallback(() => {
-    const token = layerTokenRef.current;
-    layerActiveRef.current = false;
-    layerTokenRef.current = null;
-    if (token) activeHistoryLayers.delete(token);
-  }, []);
-
-  useEffect(() => {
-    dismissRef.current = onDismiss;
-  }, [onDismiss]);
-
-  useEffect(() => {
-    const onPopState = () => {
-      const token = layerTokenRef.current;
-      if (!layerActiveRef.current || token === null) return;
-      const state = window.history.state as Record<string, unknown> | null;
-      if (state?.[HISTORY_LAYER_STATE_KEY] === token) return;
-      layerActiveRef.current = false;
-      layerTokenRef.current = null;
-      activeHistoryLayers.delete(token);
-      dismissRef.current();
-    };
-    window.addEventListener("popstate", onPopState);
-    return () => window.removeEventListener("popstate", onPopState);
-  }, []);
-
-  useEffect(() => {
-    if (open && !layerActiveRef.current) {
-      const token = `${name}:${++historyLayerSequence}`;
-      const currentState = window.history.state;
-      const nextState =
-        typeof currentState === "object" && currentState !== null
-          ? { ...currentState, [HISTORY_LAYER_STATE_KEY]: token }
-          : { [HISTORY_LAYER_STATE_KEY]: token };
-      window.history.pushState(nextState, "", window.location.href);
-      layerTokenRef.current = token;
-      layerActiveRef.current = true;
-      activeHistoryLayers.add(token);
-      return;
-    }
-
-    if (!open && layerActiveRef.current) {
-      const token = layerTokenRef.current;
-      const state = window.history.state as Record<string, unknown> | null;
-      if (state?.[HISTORY_LAYER_STATE_KEY] === token) {
-        window.history.back();
-      } else {
-        layerActiveRef.current = false;
-        layerTokenRef.current = null;
-        if (token) activeHistoryLayers.delete(token);
-      }
-    }
-  }, [name, open]);
-
-  return releaseForNavigation;
-}
+export {
+  hasActiveDismissibleHistoryLayer,
+  useBackDismiss,
+} from "@cloud-machine/workspace-ui/back-dismiss";

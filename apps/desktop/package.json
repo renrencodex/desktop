@@ -1,6 +1,6 @@
 {
   "name": "@cloud-machine/desktop",
-  "version": "0.2.46",
+  "version": "0.2.47",
   "private": true,
   "type": "module",
   "scripts": {
@@ -15,6 +15,7 @@
     "test:file-preview": "bun scripts/test-file-preview.ts",
     "test:preview-theme": "bun scripts/test-preview-theme.ts",
     "test:theme-menu": "bun scripts/test-theme-menu.ts",
+    "test:invitation": "bun scripts/test-invitation.ts",
     "test:file-search": "bun scripts/test-file-search.ts",
     "release:build": "bun run scripts/build-windows-release.ts",
     "release:prepare": "bun run scripts/prepare-windows-release.ts",

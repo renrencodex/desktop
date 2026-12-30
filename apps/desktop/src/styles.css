@@ -66,6 +66,26 @@ body,
   flex: 1;
 }
 
+/* 命令面板居中，窄窗口下由左侧拖动区让出邀请入口和原生窗口按钮所需的空间。 */
+@media (min-width: 840px) {
+  .cm-titlebar {
+    --desktop-command-width: 13rem;
+  }
+  .cm-titlebar > .cm-titlebar-brand {
+    display: flex;
+    align-items: center;
+    flex: 0 1 calc((100% - var(--desktop-command-width)) / 2);
+    height: 100%;
+  }
+  .cm-titlebar > .cm-command-trigger {
+    width: var(--desktop-command-width);
+    margin-inline: 0 auto;
+  }
+  .cm-titlebar > [data-invitation-trigger] {
+    margin-inline-start: 12px;
+  }
+}
+
 .desktop-window-controls {
   display: flex;
   height: 100%;

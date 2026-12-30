@@ -1,5 +1,6 @@
 import type { PlatformCapability } from "@cloud-machine/client-core";
 import type {
+  InvitationPosterAction,
   PreviewWebviewCaptureRequest,
   PreviewWebviewSnapshot,
   DesktopUpdateInfo,
@@ -12,6 +13,8 @@ import type {
 
 export type {
   ClipboardWriteRequest,
+  InvitationPosterAction,
+  InvitationPosterRequest,
   PreviewColorScheme,
   PreviewWebviewCaptureRequest,
   PreviewWebviewSnapshot,
@@ -40,6 +43,8 @@ export interface PlatformApi {
   clipboard: {
     writeText(text: string): Promise<void>;
   };
+  /** Desktop 仅接受固定尺寸的邀请海报，目标路径由宿主决定。 */
+  exportInvitationPoster(action: InvitationPosterAction, png: Uint8Array): Promise<void>;
   downloads: {
     openDirectory(): Promise<void>;
     createFile(fileName: string, mimeType: string): Promise<NativeFileWriter>;

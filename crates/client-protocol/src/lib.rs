@@ -13,6 +13,20 @@ pub struct ClipboardWriteRequest {
     pub text: String,
 }
 
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
+pub enum InvitationPosterAction {
+    Copy,
+    Save,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InvitationPosterRequest {
+    pub action: InvitationPosterAction,
+    pub png_base64: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq, TS)]
 #[serde(rename_all = "camelCase")]
 pub struct NotificationRequest {
@@ -195,6 +209,20 @@ pub struct NativeError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn invitation_poster_accepts_only_image_and_action() {
+        let request = serde_json::json!({"action":"copy","pngBase64":"abc"});
+        let result: InvitationPosterRequest = serde_json::from_value(request.clone()).unwrap();
+        assert_eq!(result.action, InvitationPosterAction::Copy);
+        assert_eq!(serde_json::to_value(result).unwrap(), request);
+        for invalid in [
+            serde_json::json!({"action":"read","pngBase64":"abc"}),
+            serde_json::json!({"action":"save","pngBase64":"abc","path":"other.png"}),
+        ] {
+            assert!(serde_json::from_value::<InvitationPosterRequest>(invalid).is_err());
+        }
+    }
 
     #[test]
     fn secure_storage_keys_use_stable_wire_names() {

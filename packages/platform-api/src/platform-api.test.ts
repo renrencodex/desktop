@@ -32,6 +32,10 @@ describe("createWebPlatformApi", () => {
     expect(hasCapability(api, "external-browser")).toBe(true);
     expect(hasCapability(api, "clipboard-write")).toBe(true);
     expect(hasCapability(api, "download-directory")).toBe(false);
+    expect(hasCapability(api, "invitation-poster")).toBe(false);
+    await expect(api.exportInvitationPoster("copy", new Uint8Array([1]))).rejects.toBeInstanceOf(
+      PlatformCapabilityUnsupportedError,
+    );
     expect(hasCapability(api, "file-save")).toBe(false);
     await api.clipboard.writeText("https://example.com/device");
     await api.openExternal("https://example.com");
@@ -62,6 +66,30 @@ describe("createWebPlatformApi", () => {
 });
 
 describe("createTauriPlatformApi", () => {
+  test("Desktop 海报仅提交动作和有界 PNG，拒绝空文件与超大文件", async () => {
+    const calls: unknown[] = [];
+    const api = createTauriPlatformApi({
+      invoke: async (name, args) => {
+        calls.push([name, args]);
+        return undefined as never;
+      },
+      listen: async () => () => {},
+      createChannel: () => ({}),
+    });
+    expect(hasCapability(api, "invitation-poster")).toBe(true);
+    const bytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);
+    await api.exportInvitationPoster("copy", bytes);
+    await api.exportInvitationPoster("save", bytes);
+    await expect(api.exportInvitationPoster("save", new Uint8Array())).rejects.toThrow();
+    await expect(
+      api.exportInvitationPoster("copy", new Uint8Array(9 * 1024 * 1024 + 1)),
+    ).rejects.toThrow();
+    expect(calls).toEqual([
+      ["export_invitation_poster", { request: { action: "copy", pngBase64: "iVBORw==" } }],
+      ["export_invitation_poster", { request: { action: "save", pngBase64: "iVBORw==" } }],
+    ]);
+  });
+
   test("声明原生能力并把受控调用映射到命令", async () => {
     const calls: Array<{ command: string; args?: Record<string, unknown> }> = [];
     const api = createTauriPlatformApi({
@@ -202,6 +230,10 @@ describe("createTauriPlatformApi", () => {
     });
 
     expect(hasCapability(api, "file-save")).toBe(true);
+    expect(hasCapability(api, "invitation-poster")).toBe(false);
+    await expect(api.exportInvitationPoster("save", new Uint8Array([1]))).rejects.toBeInstanceOf(
+      PlatformCapabilityUnsupportedError,
+    );
     expect(hasCapability(api, "download-directory")).toBe(false);
     expect(hasCapability(api, "isolated-preview")).toBe(false);
     const writer = await api.downloads.createFile("archive.zip", "application/zip");

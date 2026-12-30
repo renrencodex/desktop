@@ -12,7 +12,9 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 tauri-build.workspace = true
 
 [dependencies]
+base64 = "0.22"
 client-native = { path = "../../../crates/client-native" }
+image = { version = "0.25", default-features = false, features = ["png"] }
 serde_json.workspace = true
 tauri = { workspace = true, features = ["tray-icon", "unstable"] }
 tauri-plugin-clipboard-manager.workspace = true

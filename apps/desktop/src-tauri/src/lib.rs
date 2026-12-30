@@ -29,6 +29,7 @@ use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_updater::{Update, UpdaterExt};
 
 mod desktop_tray;
+mod invitation_poster;
 mod preview_lifecycle;
 mod preview_snapshot;
 #[cfg(any(target_os = "windows", test))]
@@ -942,6 +943,7 @@ pub fn run() {
             open_external,
             open_download_directory,
             clipboard_write,
+            invitation_poster::export_invitation_poster,
             secure_storage_get,
             secure_storage_set,
             secure_storage_remove,

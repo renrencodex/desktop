@@ -39,6 +39,7 @@ export function createWebPlatformApi(deps: WebPlatformDeps = {}): PlatformApi {
   return {
     capabilities: new Set<PlatformCapability>(["external-browser", "clipboard-write"]),
     clipboard: { writeText: writeClipboardText },
+    exportInvitationPoster: unsupportedCapability("invitation-poster"),
     downloads: {
       openDirectory: unsupportedCapability("download-directory"),
       createFile: unsupportedCapability("file-save"),

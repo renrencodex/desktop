@@ -18,6 +18,7 @@ const ERROR_MESSAGES: Record<string, string> = {
   INVALID_EMAIL_VERIFICATION_CODE: "邮箱验证码错误或已过期，请重新获取",
   REGISTRATION_CODE_RATE_LIMITED: "验证码发送过于频繁，请稍后重试",
   REGISTRATION_IN_PROGRESS: "该邮箱正在注册，请稍后重试",
+  INVITATION_UNAVAILABLE: "活动已暂停、结束或奖励已发完。",
   REFERRAL_PROGRAM_UNAVAILABLE: "当前账号未开通推广功能",
   REFERRAL_PROGRAM_DISABLED: "推广功能已停用，请刷新页面查看最新状态",
   REFERRAL_DOMAIN_DISABLED: "专属域名注册暂未开放",

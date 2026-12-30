@@ -2,11 +2,12 @@ use url::Url;
 
 pub use client_protocol::{
     ClipboardWriteRequest, DeepLinkPayload, DesktopUpdateInfo, DesktopUpdateProgress,
-    MobileDownloadCreateRequest, MobileDownloadWriteRequest, MobileDownloadWriteResponse,
-    MobileDownloadWriterRequest, MobileDownloadWriterResponse, NativeError, NativeErrorCode,
-    PreviewColorScheme, PreviewWebviewBounds, PreviewWebviewBoundsRequest,
-    PreviewWebviewCaptureRequest, PreviewWebviewCloseRequest, PreviewWebviewOpenRequest,
-    PreviewWebviewSnapshot, PreviewWebviewVisibilityRequest, SecureStorageKey,
+    InvitationPosterAction, InvitationPosterRequest, MobileDownloadCreateRequest,
+    MobileDownloadWriteRequest, MobileDownloadWriteResponse, MobileDownloadWriterRequest,
+    MobileDownloadWriterResponse, NativeError, NativeErrorCode, PreviewColorScheme,
+    PreviewWebviewBounds, PreviewWebviewBoundsRequest, PreviewWebviewCaptureRequest,
+    PreviewWebviewCloseRequest, PreviewWebviewOpenRequest, PreviewWebviewSnapshot,
+    PreviewWebviewVisibilityRequest, SecureStorageKey,
 };
 
 pub const DESKTOP_REFRESH_TOKEN_KEY: &str = "desktop-refresh-token";

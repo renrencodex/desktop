@@ -2,12 +2,13 @@ use std::{fs, path::PathBuf};
 
 use client_protocol::{
     ClipboardWriteRequest, DeepLinkPayload, DesktopUpdateInfo, DesktopUpdateProgress,
-    MobileDownloadCreateRequest, MobileDownloadWriteRequest, MobileDownloadWriteResponse,
-    MobileDownloadWriterRequest, MobileDownloadWriterResponse, NativeError, NativeErrorCode,
-    NotificationRequest, OpenExternalRequest, PreviewColorScheme, PreviewWebviewBounds,
-    PreviewWebviewBoundsRequest, PreviewWebviewCaptureRequest, PreviewWebviewCloseRequest,
-    PreviewWebviewOpenRequest, PreviewWebviewSnapshot, PreviewWebviewVisibilityRequest,
-    SecureStorageGetRequest, SecureStorageKey, SecureStorageSetRequest,
+    InvitationPosterAction, InvitationPosterRequest, MobileDownloadCreateRequest,
+    MobileDownloadWriteRequest, MobileDownloadWriteResponse, MobileDownloadWriterRequest,
+    MobileDownloadWriterResponse, NativeError, NativeErrorCode, NotificationRequest,
+    OpenExternalRequest, PreviewColorScheme, PreviewWebviewBounds, PreviewWebviewBoundsRequest,
+    PreviewWebviewCaptureRequest, PreviewWebviewCloseRequest, PreviewWebviewOpenRequest,
+    PreviewWebviewSnapshot, PreviewWebviewVisibilityRequest, SecureStorageGetRequest,
+    SecureStorageKey, SecureStorageSetRequest,
 };
 use ts_rs::TS;
 
@@ -15,6 +16,8 @@ fn main() {
     let declarations = [
         OpenExternalRequest::decl(),
         ClipboardWriteRequest::decl(),
+        InvitationPosterAction::decl(),
+        InvitationPosterRequest::decl(),
         NotificationRequest::decl(),
         SecureStorageKey::decl(),
         SecureStorageGetRequest::decl(),

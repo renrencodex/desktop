@@ -4,6 +4,7 @@ import type {
   DeepLinkPayload,
   DesktopUpdateInfo,
   DesktopUpdateProgress,
+  InvitationPosterRequest,
   MobileDownloadCreateRequest,
   MobileDownloadWriteRequest,
   MobileDownloadWriteResponse,
@@ -57,6 +58,7 @@ export function createTauriPlatformApi({
     "clipboard-write",
   ]);
   if (kind === "desktop") {
+    capabilities.add("invitation-poster");
     capabilities.add("download-directory");
     capabilities.add("isolated-preview");
     if (appUpdateEnabled) capabilities.add("app-update");
@@ -69,6 +71,15 @@ export function createTauriPlatformApi({
         await invoke<void>("clipboard_write", { request: { text } });
       },
     },
+    exportInvitationPoster:
+      kind === "desktop"
+        ? async (action, png) => {
+            if (png.byteLength === 0 || png.byteLength > 9 * 1024 * 1024)
+              throw new Error("invalid invitation poster size");
+            const request: InvitationPosterRequest = { action, pngBase64: bytesToBase64(png) };
+            await invoke<void>("export_invitation_poster", { request });
+          }
+        : unsupportedCapability("invitation-poster"),
     downloads: {
       openDirectory:
         kind === "desktop"

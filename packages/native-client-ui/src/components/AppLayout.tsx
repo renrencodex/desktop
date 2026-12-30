@@ -11,6 +11,7 @@ import {
   clearWorkspaceNavigationPerformance,
   mergeMachineDetailSnapshot,
 } from "@cloud-machine/workspace-ui";
+import { InvitationButton } from "@cloud-machine/workspace-ui/invitation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useClientHost, usePathname, useRouter, useSearchParams } from "../host";
 import {
@@ -89,6 +90,7 @@ import {
   DialogFooter,
   DialogHeader,
   DialogTitle,
+  DialogTrigger,
 } from "./ui/dialog";
 import {
   DropdownMenu,
@@ -99,6 +101,7 @@ import {
 
 const DEFAULT_NEW_PROJECT_DIRECTORY = "default-project";
 const DOCUMENTATION_URL = "https://docs.renrencodex.com";
+const invitationDialog = { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger };
 
 function gitRepositoryName(value: string): string | null {
   try {
@@ -369,6 +372,10 @@ function Shell({ children }: { children: ReactNode }) {
     SETTINGS_PATHS.notifications,
     settingsCenter ? searchParams?.get(SETTINGS_RETURN_PARAM) : currentHref,
   );
+  const couponsHref = settingsPathWithReturnTo(
+    SETTINGS_PATHS.coupons,
+    settingsCenter ? searchParams?.get(SETTINGS_RETURN_PARAM) : currentHref,
+  );
   const openDocumentation = useCallback(() => {
     void host.platform
       .openExternal(DOCUMENTATION_URL)
@@ -492,25 +499,27 @@ function Shell({ children }: { children: ReactNode }) {
         className="cm-titlebar relative flex items-center border-b border-zinc-800 px-2"
         style={{ background: "var(--cm-surface-titlebar)" }}
       >
-        {!settingsCenter && (
+        <div data-tauri-drag-region className="cm-titlebar-brand contents">
+          {!settingsCenter && (
+            <button
+              type="button"
+              className="cm-icon-button"
+              onClick={toggleResponsiveSidebar}
+              title={sidebarOpen ? "收起资源侧栏" : "展开资源侧栏"}
+              aria-label={sidebarOpen ? "收起资源侧栏" : "展开资源侧栏"}
+            >
+              {sidebarOpen ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
+            </button>
+          )}
           <button
             type="button"
-            className="cm-icon-button"
-            onClick={toggleResponsiveSidebar}
-            title={sidebarOpen ? "收起资源侧栏" : "展开资源侧栏"}
-            aria-label={sidebarOpen ? "收起资源侧栏" : "展开资源侧栏"}
+            onClick={openHomepage}
+            aria-label="在浏览器打开首页"
+            className="ml-1 flex items-center gap-2 text-xs font-semibold text-zinc-200 transition-colors hover:text-zinc-100"
           >
-            {sidebarOpen ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
+            <BrandLogo className="hidden sm:inline-flex" />
           </button>
-        )}
-        <button
-          type="button"
-          onClick={openHomepage}
-          aria-label="在浏览器打开首页"
-          className="ml-1 flex items-center gap-2 text-xs font-semibold text-zinc-200 transition-colors hover:text-zinc-100"
-        >
-          <BrandLogo className="hidden sm:inline-flex" />
-        </button>
+        </div>
         <MobileTitlebarPortalTarget className="absolute left-1/2 flex min-w-0 -translate-x-1/2 items-center sm:hidden" />
         <CommandPalette commands={commands} />
         {/* 手机端没有命令面板占位，改用弹性间隔把右侧控件顶到标题栏边缘。 */}
@@ -529,6 +538,24 @@ function Shell({ children }: { children: ReactNode }) {
               }`}
             />
           </div>
+        )}
+        {user && host.platformKind === "tauri-desktop" && (
+          <InvitationButton
+            accountId={user.id}
+            api={host.api}
+            desktop={host.platform}
+            dialog={invitationDialog}
+            isCompact={isCompact}
+            toastError={toastError}
+            userErrorMessage={userErrorMessage}
+            onCoupons={() => {
+              if (pathname === SETTINGS_PATHS.coupons || !confirmNavigation(SETTINGS_PATHS.coupons))
+                return false;
+              if (isCompact) router.replace(couponsHref);
+              else router.push(couponsHref);
+              return true;
+            }}
+          />
         )}
         <button
           type="button"
