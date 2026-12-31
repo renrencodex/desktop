@@ -12,7 +12,9 @@ export const INVITATION_DEFAULT_DAYS = 30;
 export const INVITATION_NETWORK_LIMIT = 3;
 export const INVITATION_NETWORK_DAYS = 30;
 export const invitationCodeSchema = z.string().regex(/^[a-zA-Z0-9_-]{22}$/);
-export const couponSourceSchema = z.enum(["registration", "targeted", "invitation"]);
+export const DAILY_CLAIM_TOKENS = 100_000;
+export const DAILY_CLAIM_DEFAULT_DAYS = 7;
+export const couponSourceSchema = z.enum(["registration", "targeted", "invitation", "daily_claim"]);
 export type CouponSource = z.infer<typeof couponSourceSchema>;
 const integer = z.number().int().nonnegative();
 const price = z.number().int().min(1).max(100_000);
@@ -78,6 +80,34 @@ export const invitationLinkSchema = z.object({
 });
 export type InvitationStatus = z.infer<typeof invitationStatusSchema>;
 export type InvitationLink = z.infer<typeof invitationLinkSchema>;
+
+const claimDay = z.iso.date().describe("服务端确定的北京时间领取日期");
+const dailyReward = z.object({
+  tokens: z.literal(DAILY_CLAIM_TOKENS),
+  days: z.number().int().positive(),
+});
+export const dailyClaimStatusSchema = z.object({
+  day: claimDay,
+  serverTime: z.iso.datetime(),
+  resetsAt: z.iso.datetime(),
+  claimed: z.boolean(),
+  campaign: dailyReward.extend({ id: z.ulid(), endsAt: z.iso.datetime() }).nullable(),
+});
+export const dailyClaimInputSchema = z
+  .object({
+    day: claimDay,
+    campaignId: z.ulid(),
+  })
+  .strict();
+export const dailyClaimResultSchema = dailyReward.extend({
+  day: claimDay,
+  couponId: z.string(),
+  expiresAt: z.iso.datetime(),
+  created: z.boolean().describe("仅本次请求新发券时为 true"),
+});
+export type DailyClaimStatus = z.infer<typeof dailyClaimStatusSchema>;
+export type DailyClaimInput = z.infer<typeof dailyClaimInputSchema>;
+export type DailyClaimResult = z.infer<typeof dailyClaimResultSchema>;
 
 export const registrationOfferSchema = z.object({
   tokens: z.number().int().positive(),

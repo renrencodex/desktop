@@ -95,6 +95,7 @@ async function check(page: Page, scenario: Scenario) {
       : "https://example.test/invite/" + "A".repeat(22);
   const errors: string[] = [];
   const requests: string[] = [];
+  let claimed = false;
   page.on("pageerror", (error) => errors.push(error.message));
   await mockDesktop(page);
   await page.routeWebSocket("**/*", (socket) => socket.close());
@@ -120,11 +121,12 @@ async function check(page: Page, scenario: Scenario) {
     if (request.method() === "OPTIONS") return route.fulfill({ headers, status: 204 });
     const respond = (json: unknown) => route.fulfill({ headers, json });
     const path = url.pathname.slice("/api/v1".length);
-    if (path.startsWith("/registration-invitations")) {
+    if (path.startsWith("/registration-invitations") || path === "/compute-coupons/daily-claim") {
       if (request.headers().authorization !== "Bearer mock-user") errors.push("Missing session");
       if (request.method() === "PUT" && request.headers()["x-requested-with"] !== "fetch")
         errors.push("Missing CSRF header");
-      requests.push(request.method() + " " + path);
+      if (path.startsWith("/registration-invitations"))
+        requests.push(request.method() + " " + path);
     }
     switch (path) {
       case "/auth/desktop/refresh":
@@ -144,6 +146,37 @@ async function check(page: Page, scenario: Scenario) {
         });
       case "/registration-invitations":
         return respond({ campaign: scenario === "paused" ? null : campaign });
+      case "/compute-coupons/daily-claim": {
+        const day = "2026-12-31";
+        if (request.method() === "PUT") {
+          expect(request.postDataJSON()).toEqual({ day, campaignId: "01KC3PGAZ8QTSS4DRT1BNXJ005" });
+          expect(claimed).toBe(false);
+          claimed = true;
+          return respond({
+            day,
+            couponId: "gift",
+            tokens: 100000,
+            days: 7,
+            expiresAt: "2027-01-07T01:00:00.000Z",
+            created: true,
+          });
+        }
+        return respond({
+          day,
+          claimed,
+          serverTime: "2026-12-31T01:00:00.000Z",
+          resetsAt: "2026-12-31T16:00:00.000Z",
+          campaign:
+            scenario === "paused"
+              ? null
+              : {
+                  id: "01KC3PGAZ8QTSS4DRT1BNXJ005",
+                  tokens: 100000,
+                  days: 7,
+                  endsAt: campaign.endsAt,
+                },
+        });
+      }
       case "/registration-invitations/link":
         if (scenario === "paused") return route.abort();
         return respond({
@@ -157,31 +190,58 @@ async function check(page: Page, scenario: Scenario) {
       case "/plans":
       case "/regions":
       case "/cli-store":
-      case "/compute-coupons":
         return respond([]);
+      case "/compute-coupons":
+        return respond(
+          claimed
+            ? [
+                {
+                  id: "gift",
+                  name: "今日福利",
+                  source: "daily_claim",
+                  tokens: 100000,
+                  available: 100000,
+                  used: 0,
+                  reserved: 0,
+                  status: "available",
+                  issuedAt: "2026-12-31T01:00:00.000Z",
+                  expiresAt: "2027-01-07T01:00:00.000Z",
+                  revokedAt: null,
+                },
+              ]
+            : [],
+        );
       case "/model/summary":
-        return respond(summary);
+        return respond({
+          ...summary,
+          availableTokens: summary.availableTokens + (claimed ? 100000 : 0),
+        });
       default:
         return respond({ items: [], count: 0, unreadCount: 0 });
     }
   });
   await page.goto(origin + "/machines", { waitUntil: "networkidle" });
   const trigger = page.getByRole("button", { name: "邀请注册" });
+  const daily = page.getByRole("button", { name: "每日领取", exact: true });
   expect(requests).toEqual(["GET /registration-invitations"]);
   if (scenario === "paused") {
     await expect(trigger).toHaveCount(0);
+    await expect(daily).toHaveCount(0);
     expect(errors).toEqual([]);
     return;
   }
   await expect(trigger).toBeVisible();
+  await expect(daily).toBeVisible();
   const header = page.locator(".cm-titlebar");
   expect(
     await header.evaluate((bar) => {
       const rect = (selector: string) => bar.querySelector(selector)!.getBoundingClientRect();
       const invite = rect("[data-invitation-trigger]");
+      const claim = rect("[data-daily-claim-trigger]");
       const controls = rect(".desktop-window-controls");
       return (
-        rect(".cm-command-trigger").right <= invite.left &&
+        rect(".cm-command-trigger").right <= claim.left &&
+        claim.right <= invite.left &&
         invite.right <= rect('[aria-label="打开帮助文档"]').left &&
         rect('[aria-label="打开用户中心"]').right <= controls.left &&
         controls.right <= innerWidth &&
@@ -268,9 +328,32 @@ async function check(page: Page, scenario: Scenario) {
   await expect(page.getByRole("heading", { name: "我的算力券" })).toBeVisible();
   await expect(page.getByText("剩余算力 · Token")).toBeVisible();
   expect(new URL(page.url()).searchParams.get("returnTo")).toBe("/machines");
+  if (scenario === "domain") {
+    await page.getByRole("button", { name: "历史券", exact: true }).click();
+    await expect(page.getByText("还没有历史券")).toBeVisible();
+  } else {
+    await page.goBack();
+    await expect(page).toHaveURL(origin + "/machines");
+  }
+  await expect(dialog).not.toBeVisible();
+  await daily.click();
+  const reward = page.getByRole("dialog", { name: "领取成功" });
+  await expect(reward).toContainText("+100,000 Token");
+  await reward.getByRole("button", { name: "查看我的算力券" }).click();
+  await expect(page.getByRole("button", { name: "可使用", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByRole("article").filter({ hasText: "今日福利" })).toBeFocused();
+  expect(new URL(page.url()).searchParams.get("returnTo")).toBe("/machines");
+  await expect(page.getByText("2,100,000", { exact: true })).toBeVisible();
+  await expect(header.getByRole("button", { name: "今日已领取" })).toBeDisabled();
+  await expect(
+    page.getByRole("region", { name: "每日领取" }).getByRole("button", { name: "今日已领取" }),
+  ).toBeDisabled();
   await page.goBack();
   await expect(page).toHaveURL(origin + "/machines");
-  await expect(dialog).not.toBeVisible();
+  await expect(reward).not.toBeVisible();
   expect(errors).toEqual([]);
 }
 

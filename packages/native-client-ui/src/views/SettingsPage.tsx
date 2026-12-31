@@ -146,6 +146,7 @@ export function SettingsPage({ section }: { section: SettingsSection }) {
                 api={api}
                 accountId={user?.id}
                 showUsage={searchParams?.get("view") === "usage"}
+                focusCouponId={searchParams?.get("couponId")}
                 onRecharge={() =>
                   router.push(settingsPathWithReturnTo(SETTINGS_PATHS.wallet, returnTo))
                 }

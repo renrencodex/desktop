@@ -1,3 +1,4 @@
+@import "@cloud-machine/workspace-ui/reward-titlebar.css";
 @source "./";
 @source "../../workspace-ui/src/model-billing.tsx";
 

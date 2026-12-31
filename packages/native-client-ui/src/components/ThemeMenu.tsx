@@ -39,6 +39,7 @@ export function ThemeMenu() {
           <button
             type="button"
             className="cm-icon-button"
+            data-titlebar-theme
             title={`选择主题（当前：${currentTheme.name}）`}
             aria-label={`选择主题，当前为${currentTheme.name}`}
           />

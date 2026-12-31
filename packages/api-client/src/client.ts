@@ -10,6 +10,9 @@
 import {
   MODEL_USAGE_VIEW,
   registrationOfferResponseSchema,
+  type DailyClaimInput,
+  type DailyClaimResult,
+  type DailyClaimStatus,
   type RegistrationOfferQuery,
 } from "@cloud-machine/client-contracts/model-billing";
 import type {
@@ -113,6 +116,8 @@ export interface ApiClientOptions {
   baseUrl: string;
   /** access token getter（内存持有）；未登录返回 null。 */
   getAccessToken: () => string | null;
+  /** Web 当前页面的账号。共享 Cookie 可能已在其他标签页切换，刷新后必须核对。 */
+  getAccountId?: () => string | null;
   /** refresh 成功后写回新 access token。 */
   setAccessToken: (token: string | null) => void;
   /** refresh 失败（会话彻底失效）回调，用于跳转登录页。 */
@@ -176,8 +181,20 @@ export function createApiClient(options: ApiClientOptions) {
   const baseUrl = options.baseUrl.replace(/\/$/, "");
   const fetchImpl = options.fetchImpl ?? fetch;
   const nativeRefreshEnabled = nativeSession !== undefined;
+  // 原生会话不共享 Cookie，登录和注销均由 SDK 完成。同一登录的凭证轮换沿用这个标记。
+  let nativeLogin = Symbol();
+  const sessionKey = () =>
+    nativeRefreshEnabled ? nativeLogin : (options.getAccountId?.() ?? null);
+  const session = () => ({
+    token: options.getAccessToken(),
+    key: sessionKey(),
+  });
+  type Session = ReturnType<typeof session>;
+  const current = (owner: Session) =>
+    options.getAccessToken() === owner.token && sessionKey() === owner.key;
+  const sessionChanged = () => new ApiError(401, "SESSION_CHANGED", "登录账号已变化，请重新登录");
   /** 并发 401 共享同一次 refresh，避免 rotate 竞态（旧 refresh token 立即吊销）。 */
-  let refreshInFlight: Promise<string> | null = null;
+  let refreshInFlight: { owner: Session; promise: Promise<string> } | null = null;
 
   async function parseError(res: Response): Promise<ApiError> {
     let code = "REQUEST_ERROR";
@@ -211,6 +228,8 @@ export function createApiClient(options: ApiClientOptions) {
       headers,
       body,
       signal: init.signal,
+      // 账号核对必须使用这次请求所携带的凭证，不能复用旧登录的身份响应。
+      cache: path === "/api/v1/auth/me" ? "no-store" : undefined,
       // Web 需要 HttpOnly refresh cookie；Desktop 跨 Origin 只使用响应体 refresh token，
       // 明确 omit，避免 CORS 依赖 Access-Control-Allow-Credentials。
       credentials: nativeRefreshEnabled ? "omit" : "include",
@@ -227,6 +246,8 @@ export function createApiClient(options: ApiClientOptions) {
   }
 
   async function refreshAccessToken(): Promise<string> {
+    if (refreshInFlight && current(refreshInFlight.owner)) return refreshInFlight.promise;
+    const owner = session();
     const operation: () => Promise<RefreshResponse | DesktopTokenResponse | MobileTokenResponse> =
       nativeRefreshEnabled
         ? () => {
@@ -249,32 +270,48 @@ export function createApiClient(options: ApiClientOptions) {
               method: "POST",
               skipAuthRetry: true,
             });
-    refreshInFlight ??= operation()
+    const promise = operation()
       .then(async (r) => {
-        options.setAccessToken(r.accessToken);
+        if (!current(owner)) throw sessionChanged();
+        if (typeof owner.key === "string") {
+          // 只用候选凭证查询身份。核对前不写入共享内存，也不进入 401 自动重试。
+          const user = await rawRequest<User>("/api/v1/auth/me", {
+            omitAccessToken: true,
+            headers: { authorization: `Bearer ${r.accessToken}` },
+          });
+          if (user.id !== owner.key || !current(owner)) throw sessionChanged();
+        }
         if ("refreshToken" in r) {
           try {
             await nativeSession!.setRefreshToken(r.refreshToken);
           } catch (error) {
             // 不得继续使用尚未可靠持久化的新 access token；旧 refresh token 已被轮换。
-            options.setAccessToken(null);
-            await discardUnpersistedNativeSession(r.refreshToken);
+            if (current(owner)) {
+              options.setAccessToken(null);
+              await discardUnpersistedNativeSession(r.refreshToken);
+            }
             throw error;
           }
+          if (!current(owner)) throw sessionChanged();
         }
+        options.setAccessToken(r.accessToken);
         return r.accessToken;
       })
       .catch(async (error: unknown) => {
         // 显式 refresh（启动恢复、Gateway 建连）与 401 自动重试必须使用同一失效语义。
-        if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+        if (
+          error instanceof ApiError &&
+          (error.status === 401 || error.status === 403) &&
+          current(owner)
+        ) {
           options.setAccessToken(null);
           try {
-            await nativeSession?.setRefreshToken(null);
+            if (nativeSession) await nativeSession.setRefreshToken(null);
           } catch {
             // Secure Storage 清理失败不能阻止过期通知，也不能覆盖服务端认证错误。
           }
           try {
-            options.onSessionExpired?.();
+            if (sessionKey() === owner.key) options.onSessionExpired?.();
           } catch {
             // 回调失败同样不能覆盖可判定的认证错误。
           }
@@ -282,12 +319,14 @@ export function createApiClient(options: ApiClientOptions) {
         throw error;
       })
       .finally(() => {
-        refreshInFlight = null;
+        if (refreshInFlight?.owner === owner) refreshInFlight = null;
       });
-    return refreshInFlight;
+    refreshInFlight = { owner, promise };
+    return promise;
   }
 
   async function request<T>(path: string, init: RequestOptions = {}): Promise<T> {
+    const owner = session();
     try {
       return await rawRequest<T>(path, init);
     } catch (err) {
@@ -296,10 +335,15 @@ export function createApiClient(options: ApiClientOptions) {
         err.status === 401 &&
         !init.retried &&
         !init.skipAuthRetry &&
-        options.getAccessToken() !== null
+        owner.token !== null
       ) {
-        // 明确拒绝会统一清理会话；临时网络错误保留会话并原样抛出。
-        await refreshAccessToken();
+        // 原请求可能晚于注销、重新登录或同账号的另一轮刷新才返回。
+        const now = session();
+        if (!now.token || now.key !== owner.key) throw sessionChanged();
+        if (now.token === owner.token) {
+          const token = await refreshAccessToken();
+          if (!current({ token, key: owner.key })) throw sessionChanged();
+        } else if (owner.key === null) throw sessionChanged();
         return rawRequest<T>(path, { ...init, retried: true });
       }
       throw err;
@@ -310,6 +354,8 @@ export function createApiClient(options: ApiClientOptions) {
     if (!nativeSession || (expectedKind && nativeSession.kind !== expectedKind)) {
       throw new Error(`${expectedKind ?? "native"} refresh token storage is not configured`);
     }
+    const revoking = Symbol();
+    nativeLogin = revoking;
     const refreshToken = nativeSession.getRefreshToken();
     try {
       if (refreshToken) {
@@ -321,8 +367,10 @@ export function createApiClient(options: ApiClientOptions) {
         });
       }
     } finally {
-      options.setAccessToken(null);
-      await nativeSession.setRefreshToken(null);
+      if (nativeLogin === revoking) {
+        options.setAccessToken(null);
+        await nativeSession.setRefreshToken(null);
+      }
     }
   }
 
@@ -359,6 +407,7 @@ export function createApiClient(options: ApiClientOptions) {
       await discardUnpersistedNativeSession(response.refreshToken);
       throw error;
     }
+    nativeLogin = Symbol();
     options.setAccessToken(response.accessToken);
     return response;
   }
@@ -505,6 +554,12 @@ export function createApiClient(options: ApiClientOptions) {
         request<import("@cloud-machine/client-contracts").ModelSummary>("/api/v1/model/summary"),
       coupons: () =>
         request<import("@cloud-machine/client-contracts").ModelCoupon[]>("/api/v1/compute-coupons"),
+      dailyClaimStatus: () => request<DailyClaimStatus>("/api/v1/compute-coupons/daily-claim"),
+      claimDaily: (input: DailyClaimInput) =>
+        request<DailyClaimResult>("/api/v1/compute-coupons/daily-claim", {
+          method: "PUT",
+          body: input,
+        }),
       usage: (couponId?: string, before?: string) => {
         const query = new URLSearchParams({ view: MODEL_USAGE_VIEW });
         if (couponId) query.set("couponId", couponId);

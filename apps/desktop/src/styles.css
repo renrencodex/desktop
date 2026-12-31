@@ -81,7 +81,8 @@ body,
     width: var(--desktop-command-width);
     margin-inline: 0 auto;
   }
-  .cm-titlebar > [data-invitation-trigger] {
+  .cm-titlebar > [data-daily-claim-trigger],
+  .cm-titlebar:not(:has([data-daily-claim-trigger])) > [data-invitation-trigger] {
     margin-inline-start: 12px;
   }
 }

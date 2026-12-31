@@ -14,6 +14,8 @@
     "./invitation-hero.webp": "./src/invitation/invitation-hero.webp",
     "./invitation-poster": "./src/invitation/invitation-poster.ts",
     "./model-billing": "./src/model-billing.tsx",
+    "./reward-titlebar.css": "./src/reward-titlebar.css",
+    "./daily-claim": "./src/daily-claim.tsx",
     "./deepseek-key-form": "./src/deepseek-key-form.tsx",
     "./browser-address": "./src/browser-address.ts",
     "./machine-metrics-cache": "./src/machine-metrics-cache.ts",

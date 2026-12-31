@@ -12,6 +12,7 @@ interface RecordedCall {
   method: string;
   headers: Record<string, string>;
   credentials?: string;
+  cache?: string;
   body?: unknown;
 }
 
@@ -31,6 +32,7 @@ function mockFetch(handler: (call: RecordedCall, index: number) => Response | Pr
       method: init?.method ?? "GET",
       headers: Object.fromEntries(new Headers(init?.headers).entries()),
       credentials: init?.credentials,
+      cache: init?.cache,
       body: typeof init?.body === "string" ? (JSON.parse(init.body) as unknown) : undefined,
     };
     calls.push(call);
@@ -43,12 +45,14 @@ function createClient(
   fetchImpl: typeof fetch,
   initialToken: string | null = "token-1",
   withAuthLock?: ApiClientOptions["withAuthLock"],
+  getAccountId?: () => string | null,
 ) {
   let token = initialToken;
   const expired: string[] = [];
   const client = createApiClient({
     baseUrl: "http://api.test/",
     getAccessToken: () => token,
+    getAccountId,
     setAccessToken: (t) => {
       token = t;
     },
@@ -59,6 +63,9 @@ function createClient(
   return {
     client,
     getToken: () => token,
+    replaceToken: (value: string | null) => {
+      token = value;
+    },
     expired,
   };
 }
@@ -687,6 +694,110 @@ describe("错误映射", () => {
   });
 });
 
+describe("每日领取与账号切换", () => {
+  const input = { day: "2026-12-31", campaignId: "01KC3PGAZ8QTSS4DRT1BNXJ005" };
+
+  test("只在新凭证核对过原账号后重试，显式刷新和并发请求共用一次校验", async () => {
+    let release!: () => void;
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { calls, fetchImpl } = mockFetch(async (call) => {
+      if (call.url.endsWith("/auth/refresh")) {
+        await blocked;
+        return jsonResponse(200, { accessToken: "renewed" });
+      }
+      if (call.url.endsWith("/auth/me")) {
+        expect(call.headers.authorization).toBe("Bearer renewed");
+        expect(call.cache).toBe("no-store");
+        expect(getToken()).toBe("token-1");
+        return jsonResponse(200, { id: "a" });
+      }
+      return call.headers.authorization === "Bearer renewed"
+        ? jsonResponse(200, { created: true })
+        : jsonResponse(401, {});
+    });
+    const { client, getToken, expired } = createClient(fetchImpl, "token-1", undefined, () => "a");
+    const request = client.model.claimDaily(input);
+    const refresh = client.auth.refresh();
+    release();
+    await expect(request).resolves.toMatchObject({ created: true });
+    await expect(refresh).resolves.toBe("renewed");
+    expect(calls.filter((c) => c.url.endsWith("/auth/refresh"))).toHaveLength(1);
+    expect(calls.filter((c) => c.url.endsWith("/auth/me"))).toHaveLength(1);
+    expect(calls.filter((c) => c.method === "PUT").map((c) => c.body)).toEqual([input, input]);
+    expect(expired).toEqual([]);
+  });
+
+  test("其他标签页已切换账号，拒绝采用新凭证且不向新账号重放领取", async () => {
+    const { calls, fetchImpl } = mockFetch((call) => {
+      if (call.url.endsWith("/auth/refresh")) return jsonResponse(200, { accessToken: "other" });
+      if (call.url.endsWith("/auth/me")) {
+        expect(getToken()).toBe("token-1");
+        expect(call.headers.authorization).toBe("Bearer other");
+        return jsonResponse(200, { id: "b" });
+      }
+      return jsonResponse(401, {});
+    });
+    const { client, getToken, expired } = createClient(fetchImpl, "token-1", undefined, () => "a");
+    await expect(client.model.claimDaily(input)).rejects.toMatchObject({
+      status: 401,
+      code: "SESSION_CHANGED",
+    });
+    expect(calls.map((call) => call.method)).toEqual(["PUT", "POST", "GET"]);
+    expect(getToken()).toBeNull();
+    expect(expired).toEqual(["expired"]);
+  });
+
+  test("核对账号时发生临时故障，保留原会话，不重放写请求", async () => {
+    const { calls, fetchImpl } = mockFetch((call) => {
+      if (call.url.endsWith("/auth/refresh"))
+        return jsonResponse(200, { accessToken: "unverified" });
+      return jsonResponse(call.url.endsWith("/auth/me") ? 503 : 401, {});
+    });
+    const { client, getToken, expired } = createClient(fetchImpl, "token-1", undefined, () => "a");
+    await expect(client.model.claimDaily(input)).rejects.toMatchObject({ status: 503 });
+    expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1);
+    expect(getToken()).toBe("token-1");
+    expect(expired).toEqual([]);
+  });
+
+  for (const stage of ["原请求", "刷新成功", "刷新被拒", "核对账号"]) {
+    test(`${stage}返回前本页已重新登录，旧请求不能重放、覆盖或清除新会话`, async () => {
+      let account = "a";
+      const switchAccount = () => {
+        account = "b";
+        replaceToken("new-login");
+      };
+      const { calls, fetchImpl } = mockFetch((call) => {
+        if (call.url.endsWith("/auth/refresh")) {
+          if (stage.startsWith("刷新")) switchAccount();
+          return stage === "刷新被拒"
+            ? jsonResponse(401, {})
+            : jsonResponse(200, { accessToken: "late" });
+        }
+        if (call.url.endsWith("/auth/me")) {
+          if (stage === "核对账号") switchAccount();
+          return jsonResponse(200, { id: "a" });
+        }
+        if (stage === "原请求") switchAccount();
+        return jsonResponse(401, {});
+      });
+      const { client, replaceToken, getToken, expired } = createClient(
+        fetchImpl,
+        "token-1",
+        undefined,
+        () => account,
+      );
+      await expect(client.model.claimDaily(input)).rejects.toMatchObject({ status: 401 });
+      expect(getToken()).toBe("new-login");
+      expect(expired).toEqual([]);
+      expect(calls.filter((c) => c.method === "PUT")).toHaveLength(1);
+      if (stage === "原请求") expect(calls).toHaveLength(1);
+    });
+  }
+});
+
 describe("401 refresh 重试", () => {
   test("two clients dispatch refresh only after obtaining their shared cookie lock", async () => {
     let tail = Promise.resolve();
@@ -922,6 +1033,49 @@ describe("Desktop refresh token adapter", () => {
       client,
       tokens: () => ({ accessToken, refreshToken }),
     };
+  }
+
+  for (const login of [false, true]) {
+    test(`Native 迟到的 401 ${login ? "不能在重新登录后重放" : "可复用同一登录的刷新结果"}`, async () => {
+      let release!: () => void;
+      const delayed = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      const { calls, fetchImpl } = mockFetch(async (call) => {
+        if (call.url.includes("/auth/desktop/")) {
+          return jsonResponse(200, {
+            accessToken: "access-2",
+            refreshToken: "refresh-2",
+            tokenType: "Bearer",
+            expiresInSeconds: 900,
+          });
+        }
+        if (call.headers.authorization === "Bearer access-1") {
+          await delayed;
+          return jsonResponse(401, {});
+        }
+        return jsonResponse(200, { created: true });
+      });
+      const { client } = desktopClient(fetchImpl);
+      const result = client.model.claimDaily({
+        day: "2026-12-31",
+        campaignId: "01KC3PGAZ8QTSS4DRT1BNXJ005",
+      });
+      if (login) {
+        await client.desktopAuth.exchangeAuthorizationCode({
+          grantType: "authorization_code",
+          clientId: "renrencodex-desktop",
+          redirectUri: "renrencodex://oauth/callback",
+          authorizationCode: "A".repeat(43),
+          codeVerifier: "v".repeat(43),
+        });
+      } else await client.desktopAuth.refresh();
+      release();
+      if (login) await expect(result).rejects.toMatchObject({ code: "SESSION_CHANGED" });
+      else await expect(result).resolves.toMatchObject({ created: true });
+      expect(calls.filter((call) => call.method === "PUT")).toHaveLength(login ? 1 : 2);
+      expect(calls.filter((call) => call.method === "POST")).toHaveLength(1);
+    });
   }
 
   test("401 uses body-based Desktop refresh, rotates both tokens, then replays", async () => {

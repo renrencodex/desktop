@@ -1,0 +1,68 @@
+/* 手机端有居中切换器时，将辅助按钮移到左侧，活动入口、通知和头像留在右侧。 */
+@media (max-width: 639px) {
+  .cm-titlebar:has([data-mobile-application-view-switcher]:not(:empty)) [data-titlebar-home] {
+    display: none;
+  }
+  .cm-titlebar:has([data-invitation-trigger], [data-daily-claim-trigger]):has(
+      [data-mobile-application-view-switcher]:not(:empty)
+    ) {
+    [data-titlebar-sidebar] {
+      order: -3;
+    }
+    > [data-titlebar-help],
+    > [data-titlebar-theme] {
+      order: -2;
+    }
+    > [data-titlebar-connection] {
+      order: -1;
+      gap: 3px;
+      margin-inline-start: 4px;
+    }
+  }
+}
+@media (max-width: 459px) {
+  .cm-titlebar:has([data-invitation-trigger], [data-daily-claim-trigger]):has(
+      [data-mobile-application-view-switcher]:not(:empty)
+    ) {
+    padding-inline: 4px;
+    > .ml-1 {
+      margin-left: 0;
+    }
+    .cm-application-view-switcher .cm-application-view-tab {
+      padding-inline: 5px;
+    }
+    > [data-titlebar-connection] {
+      flex-direction: column;
+      line-height: 10px;
+    }
+  }
+
+  /* 两个入口共存时均分切换器两侧的可用空间，保留纵向触摸高度。 */
+  .cm-titlebar:has([data-invitation-trigger]):has([data-daily-claim-trigger]) {
+    --cm-reward-width: clamp(28px, calc((100vw - 108px) / 8), 40px);
+    :is(.cm-icon-button, .cm-touch-square, [data-daily-claim-trigger], [data-invitation-trigger]) {
+      min-width: var(--cm-reward-width);
+    }
+    :is([data-daily-claim-trigger], [data-invitation-trigger]) > span {
+      width: min(32px, var(--cm-reward-width) - 3px);
+    }
+  }
+}
+@media (max-width: 347px) {
+  .cm-titlebar:has([data-invitation-trigger], [data-daily-claim-trigger]):has(
+      [data-mobile-application-view-switcher]:not(:empty)
+    ) {
+    .cm-touch-square {
+      min-width: var(--cm-reward-width, 32px);
+    }
+    .cm-application-view-switcher .cm-application-view-tab {
+      padding-inline: 3px;
+    }
+  }
+}
+/* 小平板横向空间不足时，先缩短命令栏，避免品牌名称换行。 */
+@media (min-width: 640px) and (max-width: 700px) {
+  .cm-titlebar:has([data-daily-claim-trigger]) > .cm-command-trigger {
+    width: min(13rem, 100vw - 490px);
+  }
+}

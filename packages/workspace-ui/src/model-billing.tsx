@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type Ref } from "react";
 import { useMutation, useQuery, useQueryClient, useInfiniteQuery } from "@tanstack/react-query";
 import type { ApiClient } from "@cloud-machine/api-client";
 import {
@@ -13,6 +13,7 @@ import {
   type ModelCoupon,
   type ModelUsage,
 } from "@cloud-machine/client-contracts";
+import { DailyClaimCard } from "./daily-claim";
 
 type Client = { api: ApiClient; accountId: string | undefined };
 const number = (n: number) => n.toLocaleString("zh-CN");
@@ -394,9 +395,21 @@ function Summary({ data, period, ...props }: Client & SummaryProps) {
 }
 
 const couponLabels = { available: "可使用", used: "已用完", expired: "已过期", revoked: "已撤销" };
-function CouponCard({ coupon: c, select }: { coupon: ModelCoupon; select: () => void }) {
+function CouponCard({
+  coupon: c,
+  select,
+  target,
+}: {
+  coupon: ModelCoupon;
+  select: () => void;
+  target?: Ref<HTMLElement>;
+}) {
   return (
-    <article className="relative min-w-0 overflow-hidden rounded-xl border border-[var(--cm-border)] bg-[var(--cm-surface-panel)] p-4">
+    <article
+      ref={target}
+      tabIndex={target ? -1 : undefined}
+      className="relative min-w-0 overflow-hidden rounded-xl border border-[var(--cm-border)] bg-[var(--cm-surface-panel)] p-4 focus:outline-2 focus:-outline-offset-2 focus:outline-[var(--cm-accent)]"
+    >
       <div className="flex items-center justify-between gap-3">
         <h3 className="truncate text-sm font-medium" title={c.name}>
           {c.name}
@@ -421,11 +434,14 @@ function CouponCard({ coupon: c, select }: { coupon: ModelCoupon; select: () => 
       <div className="mt-3 flex flex-wrap items-end justify-between gap-2 border-t border-dashed border-[var(--cm-border)] pt-3">
         <div className={subtle}>
           <div>
-            {c.source === "invitation"
-              ? "邀请注册奖励"
-              : c.source === "registration"
-                ? "注册赠送"
-                : "活动赠送"}{" "}
+            {
+              {
+                invitation: "邀请注册奖励",
+                registration: "注册赠送",
+                daily_claim: "每日领取",
+                targeted: "活动赠送",
+              }[c.source]
+            }{" "}
             {time(c.issuedAt)}
           </div>
           <div>到期时间 {time(c.expiresAt)}</div>
@@ -527,24 +543,16 @@ function History({ api, accountId, coupon }: Client & { coupon?: ModelCoupon }) 
   );
 }
 
+type CouponView = { showUsage: boolean; focusCouponId?: string | null };
+
 export function ModelBillingPanel({
   onRecharge,
   showUsage,
+  focusCouponId,
   ...client
-}: Client & { onRecharge: () => void; showUsage: boolean }) {
+}: Client & CouponView & { onRecharge: () => void }) {
   const summary = useModelSummary(client);
   const period = useRatePeriod(summary);
-  const coupons = useQuery({
-    queryKey: ["model-billing", client.accountId, "coupons"],
-    queryFn: () => client.api.model.coupons(),
-    enabled: !!client.accountId,
-    refetchInterval: 15000,
-  });
-  const [tab, setTab] = useState<"active" | "past" | "usage">(showUsage ? "usage" : "active");
-  const [selected, select] = useState<ModelCoupon>();
-  const items = (coupons.data ?? [])
-    .filter((c) => (c.status === "available") === (tab === "active"))
-    .sort((a, b) => a.expiresAt.localeCompare(b.expiresAt));
   return (
     <div className="space-y-4 text-foreground">
       <div className="flex items-center justify-between">
@@ -553,6 +561,7 @@ export function ModelBillingPanel({
           余额充值
         </button>
       </div>
+      <DailyClaimCard />
       <p className={subtle}>
         人人Codex 按 Token 计费。
         {summary.data &&
@@ -578,6 +587,52 @@ export function ModelBillingPanel({
       ) : (
         <p className={subtle}>{summary.isError ? message(summary.error) : "加载中…"}</p>
       )}
+      {/* 定位新券时仅重置下方分类和明细筛选，保留上方尚未保存的限额。 */}
+      <CouponTabs
+        key={focusCouponId || (showUsage ? "usage" : "active")}
+        {...client}
+        showUsage={showUsage}
+        focusCouponId={focusCouponId}
+        deferFocus={summary.isPending}
+      />
+    </div>
+  );
+}
+
+function CouponTabs({
+  showUsage,
+  focusCouponId,
+  deferFocus,
+  ...client
+}: Client & CouponView & { deferFocus: boolean }) {
+  const coupons = useQuery({
+    queryKey: ["model-billing", client.accountId, "coupons"],
+    queryFn: () => client.api.model.coupons(),
+    enabled: !!client.accountId,
+    refetchInterval: 15000,
+  });
+  const [tab, setTab] = useState<"active" | "past" | "usage">(
+    showUsage && !focusCouponId ? "usage" : "active",
+  );
+  const [selected, select] = useState<ModelCoupon>();
+  const items = (coupons.data ?? [])
+    .filter((c) => (c.status === "available") === (tab === "active"))
+    .sort((a, b) => a.expiresAt.localeCompare(b.expiresAt));
+  const pendingFocus = useRef(!!focusCouponId);
+  const focusClaim = useCallback((node: HTMLElement | null) => {
+    if (!node || !pendingFocus.current) return;
+    // 首次概览和券列表都完成布局后再滚动，避免迟到的概览把新券挤出视口。
+    // 后续轮询和用户手动切换分类不再抢焦点。
+    const frame = requestAnimationFrame(() => {
+      if (!pendingFocus.current) return;
+      pendingFocus.current = false;
+      node.focus({ preventScroll: true });
+      node.scrollIntoView({ block: "center" });
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  return (
+    <>
       <nav
         className="grid w-full grid-cols-3 gap-1 rounded-[12px] bg-[var(--cm-accent-muted)] p-1 sm:w-72"
         aria-label="算力券分类"
@@ -588,6 +643,7 @@ export function ModelBillingPanel({
             type="button"
             aria-pressed={t === tab}
             onClick={() => {
+              pendingFocus.current = false;
               select(undefined);
               setTab(t);
             }}
@@ -607,7 +663,9 @@ export function ModelBillingPanel({
             <CouponCard
               key={c.id}
               coupon={c}
+              target={!deferFocus && c.id === focusCouponId ? focusClaim : undefined}
               select={() => {
+                pendingFocus.current = false;
                 select(c);
                 setTab("usage");
               }}
@@ -619,6 +677,6 @@ export function ModelBillingPanel({
           {coupons.isPending ? "加载中…" : tab === "past" ? "还没有历史券" : "暂无可用算力券"}
         </div>
       )}
-    </div>
+    </>
   );
 }

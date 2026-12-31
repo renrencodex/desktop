@@ -12,6 +12,11 @@ import {
   mergeMachineDetailSnapshot,
 } from "@cloud-machine/workspace-ui";
 import { InvitationButton } from "@cloud-machine/workspace-ui/invitation";
+import {
+  couponViewPath,
+  DailyClaimButton,
+  DailyClaimProvider,
+} from "@cloud-machine/workspace-ui/daily-claim";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useClientHost, usePathname, useRouter, useSearchParams } from "../host";
 import {
@@ -101,7 +106,7 @@ import {
 
 const DEFAULT_NEW_PROJECT_DIRECTORY = "default-project";
 const DOCUMENTATION_URL = "https://docs.renrencodex.com";
-const invitationDialog = { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger };
+const rewardDialog = { Dialog, DialogContent, DialogDescription, DialogTitle, DialogTrigger };
 
 function gitRepositoryName(value: string): string | null {
   try {
@@ -186,7 +191,14 @@ export function AuthedLayout({ children }: { children: ReactNode }) {
   return (
     <WorkbenchRuntimeProvider key={userId}>
       <MobileTitlebarPortalProvider>
-        <Shell>{children}</Shell>
+        <DailyClaimProvider
+          accountId={userId}
+          api={api}
+          toastError={toastError}
+          userErrorMessage={userErrorMessage}
+        >
+          <Shell>{children}</Shell>
+        </DailyClaimProvider>
       </MobileTitlebarPortalProvider>
     </WorkbenchRuntimeProvider>
   );
@@ -376,6 +388,15 @@ function Shell({ children }: { children: ReactNode }) {
     SETTINGS_PATHS.coupons,
     settingsCenter ? searchParams?.get(SETTINGS_RETURN_PARAM) : currentHref,
   );
+  const onCouponsPage = pathname === SETTINGS_PATHS.coupons;
+  const openCoupons = (couponId?: string) => {
+    if (onCouponsPage ? !couponId : !confirmNavigation(SETTINGS_PATHS.coupons)) return false;
+    const href = couponViewPath(couponsHref, couponId);
+    // 紧凑布局的弹窗已写入一条临时历史记录，跳转时用目标页替换它。
+    if (isCompact || onCouponsPage) router.replace(href);
+    else router.push(href);
+    return true;
+  };
   const openDocumentation = useCallback(() => {
     void host.platform
       .openExternal(DOCUMENTATION_URL)
@@ -504,6 +525,7 @@ function Shell({ children }: { children: ReactNode }) {
             <button
               type="button"
               className="cm-icon-button"
+              data-titlebar-sidebar
               onClick={toggleResponsiveSidebar}
               title={sidebarOpen ? "收起资源侧栏" : "展开资源侧栏"}
               aria-label={sidebarOpen ? "收起资源侧栏" : "展开资源侧栏"}
@@ -513,6 +535,7 @@ function Shell({ children }: { children: ReactNode }) {
           )}
           <button
             type="button"
+            data-titlebar-home
             onClick={openHomepage}
             aria-label="在浏览器打开首页"
             className="ml-1 flex items-center gap-2 text-xs font-semibold text-zinc-200 transition-colors hover:text-zinc-100"
@@ -527,6 +550,7 @@ function Shell({ children }: { children: ReactNode }) {
         {isPhone && currentMachine && (
           <div
             className="flex items-center gap-2 text-[10px] text-zinc-500"
+            data-titlebar-connection
             title={currentMachine.agentConnectionState === "connected" ? "通信正常" : "通信中断"}
           >
             {dirtyFileCount > 0 && <span className="text-amber-400">● {dirtyFileCount}</span>}
@@ -539,27 +563,30 @@ function Shell({ children }: { children: ReactNode }) {
             />
           </div>
         )}
+        {user && (
+          <DailyClaimButton
+            dialog={rewardDialog}
+            isCompact={isCompact}
+            onCouponsPage={onCouponsPage}
+            onCoupons={openCoupons}
+          />
+        )}
         {user && host.platformKind === "tauri-desktop" && (
           <InvitationButton
             accountId={user.id}
             api={host.api}
             desktop={host.platform}
-            dialog={invitationDialog}
+            dialog={rewardDialog}
             isCompact={isCompact}
             toastError={toastError}
             userErrorMessage={userErrorMessage}
-            onCoupons={() => {
-              if (pathname === SETTINGS_PATHS.coupons || !confirmNavigation(SETTINGS_PATHS.coupons))
-                return false;
-              if (isCompact) router.replace(couponsHref);
-              else router.push(couponsHref);
-              return true;
-            }}
+            onCoupons={openCoupons}
           />
         )}
         <button
           type="button"
           className="cm-touch-square cm-icon-button"
+          data-titlebar-help
           title="打开帮助文档"
           aria-label="打开帮助文档"
           onClick={openDocumentation}
