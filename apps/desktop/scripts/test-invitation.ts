@@ -279,13 +279,29 @@ async function check(page: Page, scenario: Scenario) {
   await dialog.getByRole("button", { name: "生成手机海报" }).click();
   const poster = dialog.locator("[data-invitation-poster]");
   await expect(poster).toBeVisible();
+  await expect(dialog.getByRole("radio", { name: "游戏创作" })).toBeChecked();
+  const initialPoster = await poster.getAttribute("src");
+  const template = scenario === "domain" ? "云端开发" : "手机编程";
+  if (scenario === "domain") {
+    // 模拟繁忙窗口迟迟没有空闲时间，切换模板仍能生成、复制和保存 JPG。
+    await page.evaluate(() => {
+      const encode = HTMLCanvasElement.prototype.toBlob;
+      HTMLCanvasElement.prototype.toBlob = function (callback, type, quality) {
+        if (type !== "image/jpeg") encode.call(this, callback, type, quality);
+      };
+    });
+  }
+  await dialog.getByRole("radio", { name: template }).check();
+  await expect(poster).toBeInViewport({ ratio: 0.99 });
+  await expect(poster).not.toHaveAttribute("src", initialPoster!);
+  await expect(dialog.getByRole("button", { name: "保存图片" })).toBeInViewport({ ratio: 1 });
   if (scenario === "domain") {
     const original = await poster.getAttribute("src");
     await resize(true);
     await expect(poster).toHaveAttribute("src", original!);
     await resize(false);
   }
-  expect(requests.slice(1)).toEqual(Array(2).fill("PUT /registration-invitations/link"));
+  expect(requests.slice(1)).toEqual(Array(3).fill("PUT /registration-invitations/link"));
   const copy = dialog.getByRole("button", { name: "复制图片" });
   await page.evaluate(() => {
     window.invitationTest.fail = true;

@@ -253,8 +253,8 @@
   background: color-mix(in srgb, var(--cm-link) 11%, transparent);
 }
 .dialog[data-slot="dialog-content"][data-poster] {
-  grid-template-rows: auto minmax(144px, 1fr) auto auto;
-  gap: 12px;
+  grid-template-rows: auto auto minmax(144px, 1fr) auto auto;
+  gap: 10px;
   padding: 10px 16px 14px;
 }
 .posterHeader {
@@ -268,6 +268,53 @@
   padding: 0 7px;
   height: 34px;
   color: var(--muted-foreground);
+}
+.posterTemplates {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  padding: 3px;
+  border-radius: 11px;
+  background: var(--cm-surface-hover);
+}
+.posterTemplates label {
+  position: relative;
+}
+.posterTemplates input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.posterTemplates span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  min-height: 36px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+.posterTemplates input:enabled:hover + span {
+  color: var(--foreground);
+}
+.posterTemplates input:checked + span {
+  background: var(--popover);
+  color: var(--foreground);
+  font-weight: 650;
+  box-shadow: var(--cm-panel-shadow);
+}
+.posterTemplates input:checked + span svg {
+  color: color-mix(in srgb, #ed6c1e 65%, var(--foreground));
+}
+.posterTemplates input:focus-visible + span {
+  outline: 2px solid var(--cm-link);
+}
+.posterTemplates input:disabled {
+  cursor: wait;
 }
 .posterPreview {
   display: flex;

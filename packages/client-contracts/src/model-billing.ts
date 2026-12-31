@@ -86,12 +86,13 @@ const dailyReward = z.object({
   tokens: z.literal(DAILY_CLAIM_TOKENS),
   days: z.number().int().positive(),
 });
+const dailyClaimCampaign = dailyReward.extend({ id: z.ulid(), endsAt: z.iso.datetime() });
 export const dailyClaimStatusSchema = z.object({
   day: claimDay,
   serverTime: z.iso.datetime(),
   resetsAt: z.iso.datetime(),
   claimed: z.boolean(),
-  campaign: dailyReward.extend({ id: z.ulid(), endsAt: z.iso.datetime() }).nullable(),
+  campaign: dailyClaimCampaign.nullable(),
 });
 export const dailyClaimInputSchema = z
   .object({
@@ -116,10 +117,12 @@ export const registrationOfferSchema = z.object({
 });
 export const registrationOfferQuerySchema = z.object({
   includeInvitation: z.literal("1").optional().describe("同时预览邀请人奖励"),
+  includeDailyClaim: z.literal("1").optional().describe("同时预览每日领取奖励"),
 });
 export const registrationOfferResponseSchema = z.object({
   offer: registrationOfferSchema.nullable(),
   invitation: invitationCampaignSchema.pick({ tokens: true, endsAt: true }).optional(),
+  dailyClaim: dailyClaimCampaign.pick({ tokens: true, endsAt: true }).optional(),
 });
 export type RegistrationOfferQuery = z.infer<typeof registrationOfferQuerySchema>;
 export type RegistrationOfferResponse = z.infer<typeof registrationOfferResponseSchema>;

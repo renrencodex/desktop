@@ -427,7 +427,10 @@ export function createApiClient(options: ApiClientOptions) {
           skipAuthRetry: true,
         }),
       registrationOffer: async (signal?: AbortSignal, query?: RegistrationOfferQuery) => {
-        const search = query?.includeInvitation ? "?includeInvitation=1" : "";
+        const params = new URLSearchParams();
+        if (query?.includeInvitation) params.set("includeInvitation", "1");
+        if (query?.includeDailyClaim) params.set("includeDailyClaim", "1");
+        const search = params.size ? `?${params}` : "";
         return registrationOfferResponseSchema.parse(
           await request<unknown>(`/api/v1/public/registration-offer${search}`, {
             signal,

@@ -14,12 +14,22 @@ type State = {
   campaign: DailyClaimStatus["campaign"];
   claimed: boolean;
   pending: boolean;
+  isSubmitting: () => boolean;
   claim: () => void;
   reward: DailyClaimResult | null;
   dismiss: () => void;
   canReturnTomorrow: boolean;
 };
 const DailyClaim = createContext<State | null>(null);
+
+/** 其他弹窗入口根据 busy 禁用，事件处理时还可检查本帧刚发起的领取。 */
+export function useDailyClaimActivity() {
+  const state = useContext(DailyClaim);
+  return {
+    busy: !!(state?.pending || state?.reward),
+    isSubmitting: state?.isSubmitting,
+  };
+}
 
 // 用服务端的剩余时长，避免客户端时区或本机时钟影响零点刷新。
 function deadline(status: DailyClaimStatus, updatedAt: number) {
@@ -127,6 +137,7 @@ export function DailyClaimProvider({
         campaign,
         claimed: !!data?.claimed,
         pending: mutation.isPending,
+        isSubmitting: () => submitting.current,
         claim,
         reward,
         dismiss: () => setReward(null),
@@ -160,9 +171,12 @@ export function DailyClaimButton({
   isCompact,
   onCouponsPage,
   onCoupons,
+  trigger,
 }: Pick<InvitationButtonProps, "dialog" | "isCompact"> & {
   onCouponsPage: boolean;
   onCoupons: (couponId: string) => boolean;
+  /** 首页可替换按钮外观，领取、禁用状态和成功弹窗仍由此处统一管理。 */
+  trigger?: { className?: string; renderContent: (label: string, tokens: number) => ReactNode };
 }) {
   const state = useContext(DailyClaim);
   const release = useBackDismiss(
@@ -178,17 +192,21 @@ export function DailyClaimButton({
       {campaign && (
         <button
           type="button"
-          className={styles.trigger}
+          className={trigger?.className ?? styles.trigger}
           data-daily-claim-trigger
-          aria-label={label}
+          aria-label={trigger ? undefined : label}
           title={claimed ? label : "每日领取 10 万 Token"}
           disabled={pending || claimed}
           onClick={claim}
         >
-          <span className={styles.pill}>
-            <Mark {...state} />
-            <span className={styles.label}>{label}</span>
-          </span>
+          {trigger ? (
+            trigger.renderContent(label, campaign.tokens)
+          ) : (
+            <span className={styles.pill}>
+              <Mark {...state} />
+              <span className={styles.label}>{label}</span>
+            </span>
+          )}
         </button>
       )}
       {/* 领到最后一张后入口会消失，成功提示仍须保留。 */}

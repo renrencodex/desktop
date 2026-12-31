@@ -1,14 +1,42 @@
 "use client";
 
-import { ArrowLeft, Check, Copy, Download, LoaderCircle, RotateCw } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-
 import {
-  INVITATION_POSTER_MAX_BYTES,
-  type InvitationPosterAction,
-} from "@cloud-machine/platform-api";
+  ArrowLeft,
+  Check,
+  Cloud,
+  Copy,
+  Download,
+  Gamepad2,
+  LoaderCircle,
+  type LucideIcon,
+  RotateCw,
+  Smartphone,
+} from "lucide-react";
+import { useEffect, useId, useRef, useState } from "react";
+
+import type { InvitationPosterAction } from "@cloud-machine/platform-api";
 import type { InvitationButtonProps } from "./InvitationButton";
+import type { PosterTemplate } from "./invitation-poster";
+import { encodePosterNow } from "./poster-canvas";
 import styles from "./InvitationButton.module.css";
+
+const templateOptions: Record<
+  PosterTemplate,
+  { label: string; icon: LucideIcon; description: string }
+> = {
+  game: { label: "游戏创作", icon: Gamepad2, description: "玩儿游戏不如做游戏，双倍快乐。" },
+  mobile: {
+    label: "手机编程",
+    icon: Smartphone,
+    description: "独立 Linux 云电脑，手机也能接着用。",
+  },
+  cloud: {
+    label: "云端开发",
+    icon: Cloud,
+    description: "给智能体一台专属电脑，让 AI 全天候为你工作。",
+  },
+};
+const templateIds = Object.keys(templateOptions) as PosterTemplate[];
 
 type Poster = { jpeg: Blob; url: string; signal: AbortSignal };
 type ExportState =
@@ -31,14 +59,9 @@ function clipboardPng(image: HTMLImageElement) {
     const ctx = canvas.getContext("2d", { alpha: false });
     if (!ctx) throw new Error("无法创建剪贴板画布");
     ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-    // 繁忙工作区中 toBlob 可能等待数秒才执行，缩小后同步编码可保留点击手势。
-    const url = canvas.toDataURL("image/png");
-    const binary = atob(url.slice(url.indexOf(",") + 1));
-    if (!binary.length || binary.length > INVITATION_POSTER_MAX_BYTES)
-      throw new Error("无法复制海报");
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    return new Blob([bytes], { type: "image/png" });
+    const png = encodePosterNow(canvas, "image/png");
+    if (!png) throw new Error("无法复制海报");
+    return png;
   } finally {
     canvas.width = canvas.height = 0;
   }
@@ -48,17 +71,18 @@ export function InvitationPoster({
   dialog: { DialogDescription, DialogTitle },
   desktop,
   canShare,
-  shareUrl,
+  request,
   fallback,
-  onRetry,
+  onGenerate,
   onBack,
 }: Pick<InvitationButtonProps, "dialog" | "desktop"> & {
   canShare: () => boolean;
-  shareUrl: string | null;
+  request: { url: string | null; template: PosterTemplate };
   fallback: boolean;
-  onRetry: () => void;
+  onGenerate: (template: PosterTemplate) => void;
   onBack: () => void;
 }) {
+  const group = useId();
   const back = useRef<HTMLButtonElement>(null);
   const preview = useRef<HTMLImageElement>(null);
   const [previewReady, setPreviewReady] = useState(false);
@@ -71,12 +95,16 @@ export function InvitationPoster({
 
   useEffect(() => {
     back.current?.focus();
+  }, []);
+
+  useEffect(() => {
+    const { url: shareUrl, template } = request;
     if (!shareUrl) return;
     const controller = new AbortController();
     const { signal } = controller;
     let url: string | undefined;
     void import("./invitation-poster")
-      .then(({ generateInvitationPoster }) => generateInvitationPoster(shareUrl, signal))
+      .then(({ generateInvitationPoster }) => generateInvitationPoster(shareUrl, signal, template))
       .then((jpeg) => {
         if (signal.aborted) return;
         url = URL.createObjectURL(jpeg);
@@ -89,13 +117,22 @@ export function InvitationPoster({
       controller.abort();
       if (url) URL.revokeObjectURL(url);
     };
-  }, [shareUrl]);
+  }, [request]);
 
   useEffect(() => {
     if (state !== "copied" && state !== "saved") return;
     const timer = window.setTimeout(() => setState("idle"), 2000);
     return () => window.clearTimeout(timer);
   }, [state]);
+
+  const generate = (template: PosterTemplate) => {
+    if (busy || !canShare()) return;
+    // 先移除旧图及下载地址，切换时保留模板选择器的键盘焦点。
+    setResult("loading");
+    setPreviewReady(false);
+    setState("idle");
+    onGenerate(template);
+  };
 
   const exportPoster = async (action: InvitationPosterAction) => {
     if (!poster || busy || !canShare()) return;
@@ -137,16 +174,37 @@ export function InvitationPoster({
         </button>
         <DialogTitle className="text-[15px] font-semibold">邀请海报</DialogTitle>
       </div>
+      <div className={styles.posterTemplates} role="radiogroup" aria-label="海报模板">
+        {templateIds.map((id) => {
+          const { label, icon: Icon } = templateOptions[id];
+          return (
+            <label key={id}>
+              <input
+                type="radio"
+                name={group}
+                value={id}
+                checked={request.template === id}
+                disabled={busy}
+                onChange={() => generate(id)}
+              />
+              <span>
+                <Icon size={15} aria-hidden="true" />
+                {label}
+              </span>
+            </label>
+          );
+        })}
+      </div>
       <div className={styles.posterPreview}>
         {result === "loading" ? (
           <div role="status">
             <LoaderCircle className="motion-safe:animate-spin" size={18} />
-            {shareUrl ? "正在生成海报…" : "正在确认邀请链接…"}
+            {request.url ? "正在生成海报…" : "正在确认邀请链接…"}
           </div>
         ) : result === "error" ? (
           <div role="alert">
             海报生成失败
-            <button type="button" className="cm-link" onClick={onRetry}>
+            <button type="button" className="cm-link" onClick={() => generate(request.template)}>
               <RotateCw size={14} /> 重试
             </button>
           </div>
@@ -155,7 +213,7 @@ export function InvitationPoster({
             ref={preview}
             data-invitation-poster
             src={result.url}
-            alt="人人Codex 邀请海报，玩儿游戏不如做游戏，双倍快乐。"
+            alt={`人人Codex 邀请海报，${templateOptions[request.template].description}`}
             onLoad={() => setPreviewReady(true)}
             onError={() => setResult("error")}
           />

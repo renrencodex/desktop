@@ -26,6 +26,7 @@ import {
 
 import { useBackDismiss } from "../back-dismiss";
 import { InvitationPoster } from "./InvitationPoster";
+import type { PosterTemplate } from "./invitation-poster";
 import styles from "./InvitationButton.module.css";
 
 // 保留各宿主的 Dialog 封装，Desktop 需要在打开弹窗时遮挡原生预览窗口。
@@ -350,7 +351,9 @@ function LinkFeedback({
 }
 
 type InvitationView =
-  "closed" | "details" | { accountId: string; campaignId: string; url: string | null };
+  | "closed"
+  | "details"
+  | { accountId: string; campaignId: string; url: string | null; template: PosterTemplate };
 
 export function InvitationButton({
   accountId,
@@ -395,10 +398,10 @@ export function InvitationButton({
       : undefined;
   // 活动暂停、切换账号或链接失效后，即使原条件恢复，也要重新点击生成。
   if (typeof view === "object" && !poster) setView("details");
-  const generatePoster = async () => {
+  const generatePoster = async (template: PosterTemplate) => {
     if (!campaign || !canShare()) return;
-    // 推广员可能刚在别处改过域名。每次生成（含重试）都等待最新链接。
-    const pending = { accountId, campaignId: campaign.id, url: null };
+    // 推广员可能刚在别处改过域名。切换模板和重试也要先确认最新链接。
+    const pending = { accountId, campaignId: campaign.id, url: null, template };
     setView(pending);
     const result = await details.refetch();
     setView((current) => {
@@ -454,13 +457,12 @@ export function InvitationButton({
       <DialogContent className={styles.dialog} data-poster={poster ? "" : undefined}>
         {poster ? (
           <InvitationPoster
-            key={poster.url}
             dialog={dialog}
             desktop={desktop}
             canShare={canShare}
-            shareUrl={poster.url}
-            fallback={!!poster.url && link?.kind === "personal" && !!link.domainFallback}
-            onRetry={() => void generatePoster()}
+            request={poster}
+            fallback={link?.kind === "personal" && !!link.domainFallback}
+            onGenerate={generatePoster}
             onBack={backToDetails}
           />
         ) : (
@@ -489,7 +491,7 @@ export function InvitationButton({
                       desktop={desktop}
                       toastError={toastError}
                       posterButton={posterButton}
-                      onPoster={() => void generatePoster()}
+                      onPoster={() => void generatePoster("game")}
                     />
                   ) : (
                     <LinkFeedback details={details} userErrorMessage={userErrorMessage} />
