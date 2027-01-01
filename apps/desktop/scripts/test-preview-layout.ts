@@ -243,11 +243,19 @@ try {
   await scenario(
     "a native reply spanning a full minimize cycle waits for fresh bounds",
     async (page) => {
+      // Finish the initial viewport sync before starting the sidebar transition under test.
+      await page.evaluate(() => window.previewFixture.bindViewport());
       await page.addStyleTag({ content: "#layout{margin:0;width:var(--cm-viewport-width,100vw)}" });
-      await page.waitForTimeout(80);
+      await page.waitForFunction(() => {
+        const preview = document.querySelector("[data-isolated-preview]")!;
+        const bounds = window.previewFixture.calls
+          .filter((c) => c.kind === "bounds")
+          .at(-1)?.bounds;
+        return bounds?.width === preview.getBoundingClientRect().width;
+      });
       await page.evaluate(() => {
-        window.previewFixture.bindViewport();
         window.previewFixture.calls = [];
+        window.previewFixture.captureDelay = 35;
         window.previewFixture.boundsDelay = 500;
         window.previewFixture.toggle();
       });
@@ -624,6 +632,68 @@ try {
     await expect(image(page)).toHaveCount(0);
     await expect(page.getByRole("status")).toHaveCount(0);
   });
+  for (const fault of ["mismatch", "stuck IPC"] as const) {
+    await scenario("restore without a second focus event: " + fault, async (page) => {
+      await page.evaluate(() => {
+        window.previewFixture.bindViewport();
+        window.previewFixture.minimize();
+      });
+      await expect
+        .poll(() => page.evaluate(() => window.previewFixture.layoutState().phase))
+        .toBe("suspended");
+      await page.evaluate((fault) => {
+        const { native } = window.previewFixture;
+        native.minimized = false;
+        native.hangs = fault === "stuck IPC";
+        native.width = innerWidth + 3;
+        window.previewFixture.syncNative();
+      }, fault);
+      await expect
+        .poll(() => page.evaluate(() => window.previewFixture.layoutState().phase))
+        .toBe("active");
+      expect(await page.evaluate(() => window.previewFixture.layoutState().size)).toEqual({
+        width: 1280,
+        height: 800,
+      });
+    });
+  }
+  await scenario(
+    "foreground heartbeat recovers a missed move from 200% to 100% DPI",
+    async (page) => {
+      await page.evaluate(() => {
+        const fixture = window.previewFixture;
+        Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 2 });
+        Object.assign(fixture.native, { width: 2560, height: 1600, scaleFactor: 2 });
+        fixture.bindViewport();
+        fixture.minimize();
+      });
+      await expect
+        .poll(() => page.evaluate(() => window.previewFixture.layoutState().phase))
+        .toBe("suspended");
+      await page.evaluate(() => {
+        Object.defineProperty(window, "devicePixelRatio", { configurable: true, value: 1 });
+        window.previewFixture.native.minimized = false;
+        window.previewFixture.syncNative();
+      });
+      // Native geometry stays stale for the entire initial retry period.
+      await page.waitForTimeout(1500);
+      expect(await page.evaluate(() => window.previewFixture.layoutState().phase)).toBe(
+        "restoring",
+      );
+      await page.evaluate(() => {
+        // No second native event or browser resize. Only the regular monitor can recover.
+        Object.assign(window.previewFixture.native, { width: 1280, height: 800, scaleFactor: 1 });
+      });
+      await expect
+        .poll(() => page.evaluate(() => window.previewFixture.layoutState()), { timeout: 7000 })
+        .toEqual({ phase: "active", size: { width: 1280, height: 800 } });
+      expect(
+        await page.evaluate(() =>
+          document.documentElement.style.getPropertyValue("--cm-viewport-width"),
+        ),
+      ).toBe("");
+    },
+  );
   for (const backend of ["auto", "xterm"] as const) {
     await scenario(
       "terminal keeps its grid and output across native minimize: " + backend,
@@ -646,6 +716,7 @@ try {
           window.previewFixture.writeTerminal("BACKGROUND_OUTPUT\r\n");
           document.dispatchEvent(new Event("visibilitychange"));
           window.previewFixture.native.minimized = false;
+          window.previewFixture.native.width += 3;
           window.previewFixture.syncNative();
         });
         await page.waitForTimeout(150);

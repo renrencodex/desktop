@@ -14,7 +14,7 @@ function harness() {
   let id = 0;
   let now = 0;
   const frames = new Map<number, () => void>();
-  const timers = new Map<number, () => void>();
+  const timers = new Map<number, { at: number; callback: () => void }>();
   const controller = createDesktopViewportController({
     minimum: { width: 960, height: 600 },
     readBrowser: () => browser,
@@ -29,8 +29,8 @@ function harness() {
     cancelFrame: (key) => {
       frames.delete(key);
     },
-    setTimer: (callback) => {
-      timers.set(++id, callback);
+    setTimer: (callback, ms) => {
+      timers.set(++id, { at: now + ms, callback });
       return id;
     },
     clearTimer: (key) => {
@@ -52,6 +52,9 @@ function harness() {
     get state() {
       return state!;
     },
+    get now() {
+      return now;
+    },
     browser(value: Partial<BrowserViewport>) {
       browser = { ...browser, ...value };
     },
@@ -63,8 +66,14 @@ function harness() {
     },
     frame: () => flush(frames),
     timer: () => {
-      now += 50;
-      return flush(timers);
+      const next = new Map<number, () => void>();
+      if (timers.size) now = Math.min(...Array.from(timers.values(), (timer) => timer.at));
+      for (const [id, timer] of timers) {
+        if (timer.at > now) continue;
+        next.set(id, timer.callback);
+        timers.delete(id);
+      }
+      return flush(next);
     },
   };
 }
@@ -129,6 +138,67 @@ test("DPI changes compare physical native dimensions with scaled CSS pixels", as
   await h.frame();
   expect(h.state.phase).toBe("active");
   expect(h.state.size).toEqual({ width: 1280, height: 800 });
+});
+
+for (const fault of ["stale scale", "timeout"] as const) {
+  test(`recovery after moving from 200% to 100% reads the new DPI despite ${fault}`, async () => {
+    const h = harness();
+    h.browser({ pixelRatio: 2 });
+    h.native({ width: 2560, height: 1600, scaleFactor: 2 });
+    h.controller.refresh();
+    await h.frame();
+    h.controller.suspend();
+    h.browser({ pixelRatio: 1 });
+    const late = Promise.withResolvers<NativeViewport>();
+    if (fault === "timeout") h.reader(() => late.promise);
+    h.controller.refresh();
+    await h.frame();
+    for (let i = 0; i < 30 && h.timers.size; i++) await h.timer();
+    expect(h.now).toBeGreaterThanOrEqual(1200);
+    expect(h.state.phase).not.toBe("active");
+    expect(h.frames.size + h.timers.size).toBe(0);
+
+    // No more native focus, resize or scale events arrive. Only the periodic check runs.
+    let reads = 0;
+    h.reader(async () => {
+      reads++;
+      return { width: 1280, height: 800, scaleFactor: 1, minimized: false, visible: true };
+    });
+    h.controller.recoverIfStalled();
+    h.controller.recoverIfStalled();
+    await h.frame();
+    expect(reads).toBe(1);
+    await h.frame();
+    expect(h.state.phase).toBe("restoring");
+    await h.frame();
+    expect(h.state).toEqual({ phase: "active", size: { width: 1280, height: 800 } });
+    late.resolve({ width: 0, height: 0, minimized: true, scaleFactor: 2 });
+    await h.frame();
+    expect(h.state.phase).toBe("active");
+    expect(h.frames.size + h.timers.size).toBe(0);
+  });
+}
+
+test("a zoomed WebView can trigger a DPI check without bypassing native minimums", async () => {
+  const h = harness();
+  h.browser({ pixelRatio: 2 });
+  h.native({ width: 2560, height: 1600, scaleFactor: 2 });
+  h.controller.refresh();
+  await h.frame();
+  h.controller.suspend();
+  h.browser({ width: 800, height: 500, pixelRatio: 1.25 });
+  h.native({ width: 1000, height: 625, scaleFactor: 1.25 });
+  h.controller.recoverIfStalled();
+  await h.frame();
+  for (let i = 0; i < 30 && h.timers.size; i++) await h.timer();
+  expect(h.state.phase).toBe("restoring");
+  expect(h.frames.size + h.timers.size).toBe(0);
+  h.native({ scaleFactor: 1 });
+  h.controller.recoverIfStalled();
+  await h.frame();
+  await h.frame();
+  await h.frame();
+  expect(h.state).toEqual({ phase: "active", size: { width: 800, height: 500 } });
 });
 
 test("a stale native query cannot resume a newer minimize", async () => {
@@ -213,6 +283,95 @@ test("inconsistent dimensions stop polling at the deadline and require a fresh e
   expect(h.frames.size + h.timers.size).toBe(0);
   h.browser({ width: 1280 });
   h.controller.refresh();
+  await h.frame();
+  await h.frame();
+  await h.frame();
+  expect(h.state.phase).toBe("active");
+});
+
+test("a persistent three-pixel mismatch settles on a visible stable WebView without another event", async () => {
+  const h = harness();
+  h.controller.suspend();
+  h.native({ width: 1283 });
+  h.controller.refresh();
+  await h.frame();
+  for (let i = 0; i < 24; i++) await h.timer();
+  expect(h.now).toBe(1200);
+  expect(h.state.phase).toBe("restoring");
+  await h.frame();
+  expect(h.state.phase).toBe("restoring");
+  await h.frame();
+  expect(h.state).toEqual({ phase: "active", size: { width: 1280, height: 800 } });
+  expect(h.frames.size + h.timers.size).toBe(0);
+});
+
+test("a stuck native read times out and a late result cannot undo recovery", async () => {
+  const h = harness();
+  const pending = Promise.withResolvers<NativeViewport>();
+  h.reader(() => pending.promise);
+  h.controller.suspend();
+  h.controller.refresh();
+  await h.frame();
+  expect(h.timers.size).toBe(1);
+  await h.timer();
+  expect(h.now).toBe(400);
+  await h.frame();
+  await h.frame();
+  expect(h.state.phase).toBe("active");
+  pending.resolve({ width: 0, height: 0, minimized: true, scaleFactor: 1 });
+  await h.frame();
+  expect(h.state.phase).toBe("active");
+  expect(h.timers.size).toBe(0);
+});
+
+test("recovery checks respect hidden native windows and resume after a missed restore event", async () => {
+  const h = harness();
+  h.native({ visible: false });
+  h.controller.refresh();
+  await h.frame();
+  expect(h.state.phase).toBe("suspended");
+  h.controller.recoverIfStalled();
+  await h.frame();
+  expect(h.state.phase).toBe("suspended");
+  h.native({ visible: true });
+  h.controller.recoverIfStalled();
+  await h.frame();
+  await h.frame();
+  await h.frame();
+  expect(h.state.phase).toBe("active");
+  h.controller.recoverIfStalled();
+  expect(h.frames.size + h.timers.size).toBe(0);
+});
+
+test("DOM fallback never accepts a tiny or hidden viewport during settling", async () => {
+  for (const view of [{ width: 180 }, { visible: false }]) {
+    const h = harness();
+    h.controller.suspend();
+    h.native({ width: 1283 });
+    h.controller.refresh();
+    await h.frame();
+    for (let i = 0; i < 24; i++) await h.timer();
+    await h.frame();
+    h.browser(view);
+    await h.frame();
+    h.controller.recoverIfStalled();
+    expect(h.state.phase).not.toBe("active");
+    expect(h.frames.size + h.timers.size).toBe(0);
+  }
+});
+
+test("a stable stale WebView cannot resume when the native window is still tiny", async () => {
+  const h = harness();
+  h.controller.suspend();
+  h.native({ width: 160, height: 60 });
+  h.controller.refresh();
+  await h.frame();
+  for (let i = 0; i < 25; i++) await h.timer();
+  await h.frame();
+  await h.frame();
+  expect(h.state.phase).not.toBe("active");
+  h.native({ width: 1280, height: 800 });
+  h.controller.recoverIfStalled();
   await h.frame();
   await h.frame();
   await h.frame();

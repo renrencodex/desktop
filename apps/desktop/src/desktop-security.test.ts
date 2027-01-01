@@ -35,6 +35,17 @@ function cspDirectives(policy: string): Map<string, string[]> {
 }
 
 describe("Desktop preview CSP", () => {
+  test("tray dialogs cannot inject asynchronous replacements for window.confirm and window.alert", async () => {
+    const manifest = await readFile(resolve(import.meta.dir, "../src-tauri/Cargo.toml"), "utf8");
+    const capability = await readFile(
+      resolve(import.meta.dir, "../src-tauri/capabilities/main.json"),
+      "utf8",
+    );
+    // The plugin injects its script even when the main WebView has no dialog permissions.
+    expect(manifest).not.toContain("tauri-plugin-dialog");
+    expect(capability).not.toContain("dialog:");
+  });
+
   test("lets the main webview handle local file and directory drops", async () => {
     const raw = await readFile(resolve(import.meta.dir, "../src-tauri/tauri.conf.json"), "utf8");
     const config = JSON.parse(raw) as TauriConfig;

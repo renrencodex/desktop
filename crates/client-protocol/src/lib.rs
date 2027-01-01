@@ -15,6 +15,26 @@ pub struct ClipboardWriteRequest {
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
 #[serde(rename_all = "snake_case")]
+pub enum DesktopUiPhase {
+    Active,
+    Restoring,
+    Suspended,
+    Hidden,
+    Failed,
+}
+
+/// Diagnostic IPC deliberately accepts no URLs, paths, message bodies or error strings.
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DesktopUiPulse {
+    pub phase: DesktopUiPhase,
+    pub lag_ms: u32,
+    pub diff_lines: u32,
+    pub tree_rows: u32,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
+#[serde(rename_all = "snake_case")]
 pub enum InvitationPosterAction {
     Copy,
     Save,
@@ -209,6 +229,23 @@ pub struct NativeError {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn desktop_ui_pulse_only_accepts_known_states_and_counters() {
+        let pulse =
+            serde_json::json!({"phase":"active","lagMs":0,"treeRows":5000,"diffLines":200000});
+        assert!(serde_json::from_value::<DesktopUiPulse>(pulse.clone()).is_ok());
+        for (key, value) in [
+            ("path", serde_json::json!("/private")),
+            ("phase", serde_json::json!("unknown")),
+            ("lagMs", serde_json::json!(-1)),
+            ("treeRows", serde_json::json!("not a number")),
+        ] {
+            let mut invalid = pulse.clone();
+            invalid[key] = value;
+            assert!(serde_json::from_value::<DesktopUiPulse>(invalid).is_err());
+        }
+    }
 
     #[test]
     fn invitation_poster_accepts_only_image_and_action() {

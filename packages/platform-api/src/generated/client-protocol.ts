@@ -4,6 +4,15 @@ export type OpenExternalRequest = { url: string };
 
 export type ClipboardWriteRequest = { text: string };
 
+export type DesktopUiPhase = "active" | "restoring" | "suspended" | "hidden" | "failed";
+
+export type DesktopUiPulse = {
+  phase: DesktopUiPhase;
+  lagMs: number;
+  diffLines: number;
+  treeRows: number;
+};
+
 export type InvitationPosterAction = "copy" | "save";
 
 export type InvitationPosterRequest = { action: InvitationPosterAction; jpegBase64: string };

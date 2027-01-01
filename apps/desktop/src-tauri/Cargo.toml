@@ -15,6 +15,7 @@ tauri-build.workspace = true
 base64 = "0.22"
 client-native = { path = "../../../crates/client-native" }
 image = { version = "0.25", default-features = false, features = ["jpeg"] }
+rfd = { version = "=0.17.2", default-features = false, features = ["gtk3", "common-controls-v6"] }
 serde_json.workspace = true
 tauri = { workspace = true, features = ["tray-icon", "unstable"] }
 tauri-plugin-clipboard-manager.workspace = true
@@ -22,6 +23,9 @@ tauri-plugin-deep-link.workspace = true
 tauri-plugin-opener.workspace = true
 tauri-plugin-single-instance.workspace = true
 tauri-plugin-updater.workspace = true
+
+[dev-dependencies]
+tauri = { workspace = true, features = ["test"] }
 
 [target.'cfg(target_os = "linux")'.dependencies]
 dbus = { version = "0.9", features = ["vendored"] }

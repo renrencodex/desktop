@@ -7,7 +7,6 @@ import {
   useMemo,
   useRef,
   useState,
-  type ErrorInfo,
   type ReactNode,
 } from "react";
 import { createRoot } from "react-dom/client";
@@ -28,6 +27,7 @@ import {
   type DesktopAuthorizationAttempt,
 } from "@cloud-machine/client-core";
 import { createTauriPlatformApi } from "@cloud-machine/platform-api/tauri";
+import { confirmAction } from "@cloud-machine/native-client-ui/lib/confirm-action";
 import type { HostNavigation } from "@cloud-machine/workspace-ui";
 import {
   AuthedLayout,
@@ -54,6 +54,7 @@ import {
   probeDesktopApiConnectivity,
   recoverDesktopSession,
 } from "./desktop-session";
+import { bindDesktopUiMonitor } from "./desktop-ui-monitor";
 import { bindDesktopWindowViewport } from "./desktop-window-viewport";
 import { scheduleDesktopStartup } from "./desktop-startup";
 import { resolveDesktopBuildConfig } from "./config";
@@ -86,7 +87,16 @@ const queryClient = new QueryClient({
 const initialThemeId = initializeTheme();
 const desktopWindow = getCurrentWindow();
 const desktopViewport = bindDesktopWindowViewport(desktopWindow, window);
-if (import.meta.hot) import.meta.hot.dispose(() => desktopViewport.dispose());
+const uiMonitor = bindDesktopUiMonitor(
+  window,
+  (request) => invoke<void>("desktop_ui_pulse", { request }),
+  desktopViewport.recoverIfStalled,
+);
+if (import.meta.hot)
+  import.meta.hot.dispose(() => {
+    uiMonitor.dispose();
+    desktopViewport.dispose();
+  });
 // Tauri propagates the window theme to existing child webviews and initializes new children from it.
 // Keep this as the only native theme path; direct WebView2 writes can race the Windows event loop.
 const synchronizeNativeTheme = createNativeThemeSync((theme) => desktopWindow.setTheme(theme));
@@ -228,34 +238,129 @@ function restoreDesktopSession(): Promise<User | null> {
   return restorePromise;
 }
 
-function DesktopApp() {
+interface DesktopAppProps {
+  dirty: boolean;
+  isDirty: () => boolean;
+  onDirtyChange: (dirty: boolean) => void;
+  onUpdateBusyChange: (busy: boolean) => void;
+}
+
+// The tray must still work if a render error unmounts the entire workbench.
+function DesktopShell() {
+  const guard = useRef({ dirty: false, updateBusy: false });
+  const [dirty, setDirty] = useState(false);
+  const isDirty = useCallback(() => guard.current.dirty, []);
+  const onDirtyChange = useCallback((nextDirty: boolean) => {
+    guard.current.dirty = nextDirty;
+    setDirty(nextDirty);
+  }, []);
+
+  const onUpdateBusyChange = useCallback((busy: boolean) => {
+    guard.current.updateBusy = busy;
+  }, []);
+
+  useEffect(() => {
+    const beforeUnload = (event: BeforeUnloadEvent) => {
+      if (!guard.current.dirty && !guard.current.updateBusy) return;
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", beforeUnload);
+    return () => window.removeEventListener("beforeunload", beforeUnload);
+  }, []);
+
+  useEffect(() => {
+    const win = getCurrentWindow();
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void win
+      .onCloseRequested((event) => {
+        void handleDesktopCloseRequest({
+          preventDefault: () => event.preventDefault(),
+          hide: () => desktopViewport.hideToTray(),
+        }).catch((error: unknown) => console.error("Desktop close request failed", error));
+      })
+      .then((stop) => {
+        if (disposed) stop();
+        else unlisten = stop;
+      })
+      .catch(() => console.error("Desktop close listener failed"));
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
+
+  useEffect(() => {
+    let disposed = false;
+    let handling = false;
+    let unlisten: (() => void) | undefined;
+    const consumeExitRequest = async () => {
+      let acquired = false;
+      try {
+        const pending = await invoke<boolean>("take_pending_desktop_exit");
+        if (!pending || handling) return;
+        handling = true;
+        acquired = true;
+        await handleDesktopExitRequest({
+          dirty: guard.current.dirty,
+          updateBusy: guard.current.updateBusy,
+          confirm: () => window.confirm("当前文件尚未保存，退出应用会丢失修改。确定退出吗？"),
+          notifyUpdateBusy: () => window.alert("正在安装更新，暂时无法退出应用。"),
+          restore: () => invoke<void>("desktop_restore"),
+          exit: () => invoke<void>("desktop_exit"),
+        });
+      } catch (error) {
+        console.error("Desktop exit request failed", error);
+      } finally {
+        if (acquired) handling = false;
+      }
+    };
+    void listen(DESKTOP_EXIT_REQUESTED_EVENT, () => {
+      void consumeExitRequest();
+    })
+      .then((stop) => {
+        if (disposed) stop();
+        else {
+          unlisten = stop;
+          void consumeExitRequest();
+        }
+      })
+      .catch((error: unknown) => console.error("Desktop exit request listener failed", error));
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
+
+  return (
+    <DesktopErrorBoundary>
+      <QueryClientProvider client={queryClient}>
+        <DesktopApp
+          dirty={dirty}
+          isDirty={isDirty}
+          onDirtyChange={onDirtyChange}
+          onUpdateBusyChange={onUpdateBusyChange}
+        />
+      </QueryClientProvider>
+    </DesktopErrorBoundary>
+  );
+}
+
+function DesktopApp({ dirty, isDirty, onDirtyChange, onUpdateBusyChange }: DesktopAppProps) {
   const [session, setSession] = useState<SessionState>({ status: "booting" });
   const pendingAuthorization = useRef<DesktopAuthorizationAttempt | null>(null);
   const authorizationOperation = useRef<"idle" | "opening" | "pending" | "exchange">("idle");
   const [authorizationPending, setAuthorizationPending] = useState(false);
   const [pathname, setPathname] = useState(() => window.location.pathname || "/");
   const [search, setSearch] = useState(() => window.location.search);
-  const [dirty, setDirty] = useState(false);
-  const [updateBusy, setUpdateBusy] = useState(false);
   const [sessionRecoveryRequired, setSessionRecoveryRequired] = useState(false);
-  const dirtyRef = useRef(false);
-  const updateBusyRef = useRef(false);
   const historyIndex = useRef(readDesktopHistoryIndex(window.history.state) ?? 0);
 
   useLayoutEffect(() => {
     const preventNativeContextMenu = (event: MouseEvent) => event.preventDefault();
     document.addEventListener("contextmenu", preventNativeContextMenu, true);
     return () => document.removeEventListener("contextmenu", preventNativeContextMenu, true);
-  }, []);
-
-  const onDirtyChange = useCallback((nextDirty: boolean) => {
-    dirtyRef.current = nextDirty;
-    setDirty(nextDirty);
-  }, []);
-
-  const onUpdateBusyChange = useCallback((busy: boolean) => {
-    updateBusyRef.current = busy;
-    setUpdateBusy(busy);
   }, []);
 
   const restore = useCallback(() => {
@@ -299,7 +404,7 @@ function DesktopApp() {
       pendingAuthorization.current = null;
       authorizationOperation.current = "idle";
       setAuthorizationPending(false);
-      if (sessionExpiryDisposition(dirtyRef.current) === "preserve-draft") {
+      if (sessionExpiryDisposition(isDirty()) === "preserve-draft") {
         // Keep the local editor mounted so an expired remote session cannot discard a draft.
         setSessionRecoveryRequired(true);
         return;
@@ -310,7 +415,7 @@ function DesktopApp() {
     return () => {
       sessionExpiredListener = null;
     };
-  }, []);
+  }, [isDirty]);
 
   const navigate = useCallback((href: string, replace: boolean) => {
     const url = new URL(href, window.location.origin);
@@ -375,79 +480,6 @@ function DesktopApp() {
     // 工作台的未保存拦截器监听 capture 阶段；这里只在其放行后同步路由状态。
     window.addEventListener("popstate", pop);
     return () => window.removeEventListener("popstate", pop);
-  }, []);
-
-  useEffect(() => {
-    if (!dirty && !updateBusy) return;
-    const beforeUnload = (event: BeforeUnloadEvent) => {
-      event.preventDefault();
-      event.returnValue = "";
-    };
-    window.addEventListener("beforeunload", beforeUnload);
-    return () => window.removeEventListener("beforeunload", beforeUnload);
-  }, [dirty, updateBusy]);
-
-  useEffect(() => {
-    const win = getCurrentWindow();
-    let disposed = false;
-    let unlisten: (() => void) | undefined;
-    void win
-      .onCloseRequested((event) => {
-        void handleDesktopCloseRequest({
-          preventDefault: () => event.preventDefault(),
-          hide: () => desktopViewport.hideToTray(),
-        }).catch((error: unknown) => console.error("Desktop close request failed", error));
-      })
-      .then((stop) => {
-        if (disposed) stop();
-        else unlisten = stop;
-      });
-    return () => {
-      disposed = true;
-      unlisten?.();
-    };
-  }, []);
-
-  useEffect(() => {
-    let disposed = false;
-    let handling = false;
-    let unlisten: (() => void) | undefined;
-    const consumeExitRequest = async () => {
-      let acquired = false;
-      try {
-        const pending = await invoke<boolean>("take_pending_desktop_exit");
-        if (!pending || handling) return;
-        handling = true;
-        acquired = true;
-        await handleDesktopExitRequest({
-          dirty: dirtyRef.current,
-          updateBusy: updateBusyRef.current,
-          confirm: () => window.confirm("当前文件尚未保存，退出应用会丢失修改。确定退出吗？"),
-          notifyUpdateBusy: () => window.alert("正在安装更新，暂时无法退出应用。"),
-          restore: () => invoke<void>("desktop_restore"),
-          exit: () => invoke<void>("desktop_exit"),
-        });
-      } catch (error) {
-        console.error("Desktop exit request failed", error);
-      } finally {
-        if (acquired) handling = false;
-      }
-    };
-    void listen(DESKTOP_EXIT_REQUESTED_EVENT, () => {
-      void consumeExitRequest();
-    })
-      .then((stop) => {
-        if (disposed) stop();
-        else {
-          unlisten = stop;
-          void consumeExitRequest();
-        }
-      })
-      .catch((error: unknown) => console.error("Desktop exit request listener failed", error));
-    return () => {
-      disposed = true;
-      unlisten?.();
-    };
   }, []);
 
   useEffect(
@@ -532,8 +564,7 @@ function DesktopApp() {
       pendingAuthorization.current = null;
       authorizationOperation.current = "idle";
       setAuthorizationPending(false);
-      dirtyRef.current = false;
-      setDirty(false);
+      onDirtyChange(false);
       setSessionRecoveryRequired(false);
       queryClient.clear();
       navigate("/", true);
@@ -543,13 +574,12 @@ function DesktopApp() {
 
   const discardDraftAndLogin = () => {
     if (
-      !window.confirm(
+      !confirmAction(
         "重新登录会卸载当前工作台并放弃未保存修改。请先复制需要保留的内容，确定继续吗？",
       )
     )
       return;
-    dirtyRef.current = false;
-    setDirty(false);
+    onDirtyChange(false);
     setSessionRecoveryRequired(false);
     queryClient.clear();
     setSession({ status: "unauthenticated", message: "请重新完成浏览器授权" });
@@ -759,23 +789,26 @@ function AuthenticatedApp(props: {
   );
 }
 
-class DesktopErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {
-  override state = { error: null as Error | null };
+class DesktopErrorBoundary extends Component<{ children: ReactNode }, { failed: boolean }> {
+  override state = { failed: false };
 
-  static getDerivedStateFromError(error: Error) {
-    return { error };
+  static getDerivedStateFromError() {
+    return { failed: true };
   }
 
-  override componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error("Desktop UI failed", error, info.componentStack);
+  override componentDidCatch() {
+    uiMonitor.failed();
   }
 
   override render() {
-    if (this.state.error) {
+    if (this.state.failed) {
       return (
         <main className="desktop-app">
           <Titlebar />
-          <StatusPage title="界面发生错误" message={this.state.error.message} />
+          <StatusPage
+            title="界面发生错误"
+            message="可从系统托盘的「界面恢复」菜单重新加载界面。未保存的修改可能丢失。"
+          />
         </main>
       );
     }
@@ -786,10 +819,6 @@ class DesktopErrorBoundary extends Component<{ children: ReactNode }, { error: E
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <DesktopStartupReady />
-    <DesktopErrorBoundary>
-      <QueryClientProvider client={queryClient}>
-        <DesktopApp />
-      </QueryClientProvider>
-    </DesktopErrorBoundary>
+    <DesktopShell />
   </StrictMode>,
 );

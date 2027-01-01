@@ -3,10 +3,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, File, Folder, FolderGit2, GitBranch, RefreshCw } from "lucide-react";
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import {
-  createWorkspaceDiffLineClassifier,
-  type WorkspaceDiffEntry,
-} from "@cloud-machine/client-contracts";
+import type { WorkspaceDiffEntry } from "@cloud-machine/client-contracts";
+import { WorkspaceDiffPatch } from "@cloud-machine/workspace-ui/workspace-diff-patch";
+import { useClipboard } from "../lib/use-clipboard";
 import {
   buildWorkspaceDiffTree,
   workspaceRepositoryStatus,
@@ -306,10 +305,7 @@ function DiffFile({
     refetchInterval: enabled ? 3000 : false,
     refetchOnWindowFocus: enabled,
   });
-  const lines = useMemo(() => {
-    const classify = createWorkspaceDiffLineClassifier();
-    return query.data?.patch.split("\n").map((text) => ({ text, kind: classify(text) })) ?? [];
-  }, [query.data?.patch]);
+  const clipboard = useClipboard();
   return (
     <details
       open={open}
@@ -354,18 +350,13 @@ function DiffFile({
           ) : query.data?.binary ? (
             <p>二进制文件已变更，无法显示文本补丁</p>
           ) : (
-            <pre className="overflow-auto text-xs">
-              <code>
-                {lines.map(({ text, kind }, index) => (
-                  <span
-                    key={index}
-                    className={`block min-h-[1em] ${kind === "addition" ? "text-emerald-500" : kind === "deletion" ? "text-red-400" : "text-zinc-400"}`}
-                  >
-                    {text || " "}
-                  </span>
-                ))}
-              </code>
-            </pre>
+            query.data && (
+              <WorkspaceDiffPatch
+                patch={query.data.patch}
+                truncated={query.data.truncated}
+                writeText={clipboard.writeText}
+              />
+            )
           )}
           {query.data?.truncated && (
             <p className="mt-2 text-amber-500">

@@ -176,7 +176,11 @@ export function DailyClaimButton({
   onCouponsPage: boolean;
   onCoupons: (couponId: string) => boolean;
   /** 首页可替换按钮外观，领取、禁用状态和成功弹窗仍由此处统一管理。 */
-  trigger?: { className?: string; renderContent: (label: string, tokens: number) => ReactNode };
+  trigger?: {
+    className?: string;
+    availableLabel?: string;
+    renderContent: (label: string, tokens: number) => ReactNode;
+  };
 }) {
   const state = useContext(DailyClaim);
   const release = useBackDismiss(
@@ -186,7 +190,8 @@ export function DailyClaimButton({
   );
   if (!state) return null;
   const { campaign, claimed, pending, claim, reward, dismiss, canReturnTomorrow } = state;
-  const label = claimed ? "今日已领取" : pending ? "领取中" : "每日领取";
+  const availableLabel = trigger?.availableLabel ?? "每日领取";
+  const label = claimed ? "今日已领取" : pending ? "领取中" : availableLabel;
   return (
     <>
       {campaign && (
@@ -195,7 +200,7 @@ export function DailyClaimButton({
           className={trigger?.className ?? styles.trigger}
           data-daily-claim-trigger
           aria-label={trigger ? undefined : label}
-          title={claimed ? label : "每日领取 10 万 Token"}
+          title={claimed ? label : `${availableLabel} 10 万 Token`}
           disabled={pending || claimed}
           onClick={claim}
         >

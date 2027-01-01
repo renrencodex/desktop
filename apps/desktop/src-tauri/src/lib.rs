@@ -1,7 +1,7 @@
 use std::{
     io,
     path::PathBuf,
-    sync::{Mutex, atomic::AtomicBool},
+    sync::{Arc, Mutex, atomic::AtomicBool},
 };
 
 #[cfg(unix)]
@@ -32,6 +32,7 @@ mod desktop_tray;
 mod invitation_poster;
 mod preview_lifecycle;
 mod preview_snapshot;
+mod ui_monitor;
 #[cfg(any(target_os = "windows", test))]
 mod window_startup;
 
@@ -45,6 +46,12 @@ const DESKTOP_UPDATE_ENDPOINT: &str =
 const DESKTOP_UPDATE_ARTIFACT_BASE: &str = "https://renrencodex.com/downloads/desktop/stable";
 
 const UPDATER_PUBLIC_KEY: Option<&str> = option_env!("RENRENCODEX_UPDATER_PUBLIC_KEY");
+
+fn configured_updater_key() -> Option<&'static str> {
+    UPDATER_PUBLIC_KEY
+        .map(str::trim)
+        .filter(|key| !key.is_empty())
+}
 
 #[derive(Default)]
 struct DeepLinkState {
@@ -71,6 +78,36 @@ struct DesktopUpdateState {
 #[derive(Default)]
 struct DesktopLifecycleState {
     exit_pending: AtomicBool,
+    operation: Arc<Mutex<Option<NativeOperation>>>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum NativeOperation {
+    Installing,
+    Recovering,
+    Exiting,
+}
+
+// Reserve the transition, without holding a mutex across an async dialog or download.
+struct OperationGuard(Arc<Mutex<Option<NativeOperation>>>);
+
+impl OperationGuard {
+    fn exit<R: tauri::Runtime>(self, app: &tauri::AppHandle<R>) {
+        if let Ok(mut active) = self.0.lock() {
+            *active = Some(NativeOperation::Exiting);
+        }
+        app.exit(0);
+    }
+}
+
+impl Drop for OperationGuard {
+    fn drop(&mut self) {
+        if let Ok(mut active) = self.0.lock()
+            && *active != Some(NativeOperation::Exiting)
+        {
+            *active = None;
+        }
+    }
 }
 
 #[derive(Default)]
@@ -79,6 +116,18 @@ struct NativeConnectorState {
 }
 
 impl DesktopLifecycleState {
+    fn begin(&self, operation: NativeOperation) -> Result<OperationGuard, NativeOperation> {
+        let mut active = self
+            .operation
+            .lock()
+            .map_err(|_| NativeOperation::Exiting)?;
+        if let Some(active) = *active {
+            return Err(active);
+        }
+        *active = Some(operation);
+        Ok(OperationGuard(self.operation.clone()))
+    }
+
     fn request_exit(&self) {
         self.exit_pending
             .store(true, std::sync::atomic::Ordering::Release);
@@ -235,13 +284,19 @@ fn desktop_startup_pending(app: &tauri::AppHandle) -> bool {
     }
 }
 
+// Once a port preview is attached, even a hidden child makes this a multi-WebView
+// window. Looking up a WebviewWindow then returns None even though main still exists.
+fn main_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>) -> Option<tauri::Window<R>> {
+    app.get_window("main")
+}
+
 fn restore_main_window(app: &tauri::AppHandle) {
     if desktop_startup_pending(app) {
         #[cfg(target_os = "windows")]
         window_startup::recover(app);
         return;
     }
-    let Some(window) = app.get_webview_window("main") else {
+    let Some(window) = main_window(app) else {
         return;
     };
     if let Err(error) = window.unminimize() {
@@ -253,14 +308,25 @@ fn restore_main_window(app: &tauri::AppHandle) {
     if let Err(error) = window.set_focus() {
         eprintln!("failed to focus main desktop window: {error}");
     }
+    let _ = app.emit_to("main", "desktop-window-restored", ());
 }
 
-fn request_desktop_exit(app: &tauri::AppHandle) {
-    if app.get_webview_window("main").is_none() {
-        app.exit(0);
+fn request_desktop_exit<R: tauri::Runtime>(app: &tauri::AppHandle<R>) {
+    let lifecycle = app.state::<DesktopLifecycleState>();
+    if main_window(app).is_none() {
+        if let Ok(guard) = lifecycle.begin(NativeOperation::Exiting) {
+            guard.exit(app);
+        }
         return;
     }
-    app.state::<DesktopLifecycleState>().request_exit();
+    if lifecycle
+        .operation
+        .lock()
+        .is_ok_and(|op| *op == Some(NativeOperation::Recovering))
+    {
+        return;
+    }
+    lifecycle.request_exit();
     let _ = app.emit_to("main", DESKTOP_EXIT_REQUESTED_EVENT, ());
 }
 
@@ -283,7 +349,11 @@ fn take_pending_desktop_exit(
 #[tauri::command]
 fn desktop_exit(webview: tauri::Webview, app: tauri::AppHandle) -> Result<(), NativeError> {
     ensure_main_webview(webview.label())?;
-    app.exit(0);
+    let operation = app
+        .state::<DesktopLifecycleState>()
+        .begin(NativeOperation::Exiting)
+        .map_err(|_| update_error(NativeErrorCode::UpdateBusy, "desktop operation in progress"))?;
+    operation.exit(&app);
     Ok(())
 }
 
@@ -478,6 +548,8 @@ fn keyring_entry(key: &str) -> Result<keyring::Entry, NativeError> {
 #[tauri::command]
 fn secure_storage_get(webview: tauri::Webview, key: String) -> Result<Option<String>, NativeError> {
     ensure_main_webview(webview.label())?;
+    let monitor = webview.state::<ui_monitor::Monitor>();
+    let _timer = monitor.measure(ui_monitor::Event::Credentials);
     match keyring_entry(&key)?.get_password() {
         Ok(value) => Ok(Some(value)),
         Err(keyring::Error::NoEntry) => Ok(None),
@@ -492,6 +564,8 @@ fn secure_storage_set(
     value: String,
 ) -> Result<(), NativeError> {
     ensure_main_webview(webview.label())?;
+    let monitor = webview.state::<ui_monitor::Monitor>();
+    let _timer = monitor.measure(ui_monitor::Event::Credentials);
     if value.is_empty() || value.len() > MAX_SECRET_LENGTH {
         return Err(NativeError {
             code: NativeErrorCode::InvalidValue,
@@ -506,6 +580,8 @@ fn secure_storage_set(
 #[tauri::command]
 fn secure_storage_remove(webview: tauri::Webview, key: String) -> Result<(), NativeError> {
     ensure_main_webview(webview.label())?;
+    let monitor = webview.state::<ui_monitor::Monitor>();
+    let _timer = monitor.measure(ui_monitor::Event::Credentials);
     match keyring_entry(&key)?.delete_credential() {
         Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
         Err(_) => Err(storage_unavailable()),
@@ -576,6 +652,8 @@ fn clipboard_write(
 ) -> Result<(), NativeError> {
     ensure_main_webview(webview.label())?;
     validate_clipboard_text(&request.text)?;
+    let monitor = webview.state::<ui_monitor::Monitor>();
+    let _timer = monitor.measure(ui_monitor::Event::Clipboard);
     app.clipboard()
         .write_text(request.text)
         .map_err(|_| NativeError {
@@ -765,15 +843,12 @@ async fn desktop_update_check(
     ensure_main_webview(webview.label())?;
     let update_target = current_desktop_update_target()?;
     let _busy = begin_update_operation(&state)?;
-    let public_key = UPDATER_PUBLIC_KEY
-        .map(str::trim)
-        .filter(|key| !key.is_empty())
-        .ok_or_else(|| {
-            update_error(
-                NativeErrorCode::UpdateCheckFailed,
-                "desktop updater is not configured in this build",
-            )
-        })?;
+    let public_key = configured_updater_key().ok_or_else(|| {
+        update_error(
+            NativeErrorCode::UpdateCheckFailed,
+            "desktop updater is not configured in this build",
+        )
+    })?;
     let endpoint = Url::parse(DESKTOP_UPDATE_ENDPOINT).map_err(|_| {
         update_error(
             NativeErrorCode::UpdateCheckFailed,
@@ -836,6 +911,10 @@ async fn desktop_update_install(
     ensure_main_webview(webview.label())?;
     current_desktop_update_target()?;
     let _busy = begin_update_operation(&state)?;
+    let _installing = app
+        .state::<DesktopLifecycleState>()
+        .begin(NativeOperation::Installing)
+        .map_err(|_| update_error(NativeErrorCode::UpdateBusy, "desktop operation in progress"))?;
     let update = state
         .pending
         .lock()
@@ -937,6 +1016,7 @@ pub fn run() {
         .plugin(tauri_plugin_clipboard_manager::init())
         .invoke_handler(tauri::generate_handler![
             desktop_startup_ready,
+            ui_monitor::desktop_ui_pulse,
             take_pending_desktop_exit,
             desktop_restore,
             desktop_exit,
@@ -967,11 +1047,19 @@ pub fn run() {
     let builder = builder.manage(window_startup::State::default());
     let app = builder
         .setup(|app| {
+            app.manage(ui_monitor::Monitor::start(
+                app.path().app_log_dir().ok(),
+                app.package_info().version.to_string(),
+            ));
             #[cfg(target_os = "windows")]
             window_startup::prepare(app.handle());
             desktop_tray::install(app)?;
-            app.handle()
-                .plugin(tauri_plugin_updater::Builder::new().build())?;
+            // Development and internal packages intentionally have no updater configuration.
+            // The plugin rejects a missing config during setup, before the UI can start.
+            if configured_updater_key().is_some() {
+                app.handle()
+                    .plugin(tauri_plugin_updater::Builder::new().build())?;
+            }
             match prepare_native_connector(app.handle()) {
                 Ok(path) => {
                     if let Ok(mut state) = app.state::<NativeConnectorState>().path.lock() {
@@ -1040,6 +1128,43 @@ mod tests {
         state.request_exit();
         assert!(state.take_exit());
         assert!(!state.take_exit());
+    }
+
+    #[test]
+    fn hidden_preview_keeps_main_window_reachable_and_normal_exit_guarded() {
+        let app = tauri::test::mock_app();
+        app.manage(DesktopLifecycleState::default());
+        let main = tauri::WebviewWindowBuilder::new(&app, "main", WebviewUrl::default())
+            .build()
+            .unwrap();
+        let preview = main
+            .as_ref()
+            .window()
+            .add_child(
+                WebviewBuilder::new("preview-test", WebviewUrl::default()),
+                LogicalPosition::new(0.0, 0.0),
+                LogicalSize::new(200.0, 100.0),
+            )
+            .unwrap();
+        preview.hide().unwrap();
+        assert_eq!(main_window(app.handle()).unwrap().webviews().len(), 2);
+        request_desktop_exit(app.handle());
+        assert!(app.state::<DesktopLifecycleState>().take_exit());
+    }
+
+    #[test]
+    fn install_recovery_and_exit_are_mutually_exclusive_until_completion_or_cancel() {
+        use NativeOperation::*;
+        let state = DesktopLifecycleState::default();
+        for operation in [Installing, Recovering] {
+            let guard = state.begin(operation).unwrap();
+            for other in [Recovering, Exiting, Installing] {
+                assert_eq!(state.begin(other).err(), Some(operation));
+            }
+            drop(guard);
+        }
+        drop(state.begin(Exiting).unwrap());
+        assert_eq!(state.begin(Installing).err(), Some(Exiting));
     }
 
     #[cfg(unix)]

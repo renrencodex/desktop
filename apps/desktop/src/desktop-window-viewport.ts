@@ -23,12 +23,11 @@ export function bindDesktopWindowViewport(native: NativeWindow, view: Window) {
       visible: !view.document.hidden,
     }),
     readNative: async () => {
-      const [size, minimized, scaleFactor] = await Promise.all([
-        native.innerSize(),
-        native.isMinimized(),
-        native.scaleFactor(),
-      ]);
-      return { ...size, minimized, scaleFactor };
+      const [minimized, visible] = await Promise.all([native.isMinimized(), native.isVisible()]);
+      if (minimized || visible === false)
+        return { minimized, visible, width: 0, height: 0, scaleFactor: 1 };
+      const [size, scaleFactor] = await Promise.all([native.innerSize(), native.scaleFactor()]);
+      return { ...size, minimized, visible, scaleFactor };
     },
     publish: (state) => {
       if (state.phase !== "active" && state.size) {
@@ -54,11 +53,13 @@ export function bindDesktopWindowViewport(native: NativeWindow, view: Window) {
   register(native.onFocusChanged(controller.refresh));
   register(native.onResized(controller.refresh));
   register(native.onScaleChanged(controller.refresh));
+  register(native.listen("desktop-window-restored", controller.refresh));
   for (const event of ["resize", "focus", "blur", "pageshow"])
     view.addEventListener(event, controller.refresh);
   view.document.addEventListener("visibilitychange", controller.refresh);
   controller.refresh();
   return {
+    recoverIfStalled: controller.recoverIfStalled,
     hideToTray() {
       controller.suspend();
       return native.hide().catch((error: unknown) => {

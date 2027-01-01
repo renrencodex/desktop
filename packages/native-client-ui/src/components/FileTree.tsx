@@ -7,11 +7,11 @@
  * 为树根，避免重复探测并把瞬时 RPC 错误误判为“根目录不可用”。只有未传
  * rootPaths 的通用模式才探测 agentd 默认沙箱根。
  *
- * 树状态（展开 / 子节点）分散在各 TreeDir 组件内；refreshSignal 变化时
+ * 展开状态与目录轮询独立于可见行；refreshSignal 变化时
  * 已展开的目录自动重载（新建 / 重命名 / 删除 / 上传后由父组件 bump）；
  * 可见时定期检查外部变更，保留展开状态及未变化的目录数据。
  */
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
@@ -27,17 +27,19 @@ import {
   Trash2,
 } from "lucide-react";
 
-import {
-  DEFAULT_WORKSPACE_ROOT,
-  LEGACY_WORKSPACE_PATH,
-  type FsEntry,
-} from "@cloud-machine/client-contracts";
+import { DEFAULT_WORKSPACE_ROOT, LEGACY_WORKSPACE_PATH } from "@cloud-machine/client-contracts";
 import { hasLocalFileItems } from "@cloud-machine/workspace-ui/local-file-drop";
 import type { WorkspaceGitDecoration } from "@cloud-machine/workspace-ui/workspace-diff-tree";
 
 import { statFile } from "../lib/fs-client";
 import { requestDirectoryListing } from "../lib/directory-listing";
-import { breadcrumbs, sortEntries } from "../lib/fs-utils";
+import { breadcrumbs } from "../lib/fs-utils";
+import { COARSE_POINTER_QUERY, useMediaQuery } from "../lib/responsive";
+import {
+  useFileTreeRows,
+  type TreeListingResult,
+} from "@cloud-machine/workspace-ui/file-tree-model";
+import { useVirtualRows } from "@cloud-machine/workspace-ui/virtual-rows";
 import type { MachineRpcClient } from "../lib/machine-rpc";
 import { userErrorMessage } from "../lib/user-error";
 import {
@@ -139,7 +141,7 @@ export function FileTree(props: FileTreeProps) {
   const visibleLocalDropTarget = localDropEnabled ? localDropTarget : null;
   return (
     <div
-      className="relative min-h-full py-1 text-sm"
+      className="relative h-full text-sm"
       onDragOver={(event) => {
         if (!localDropEnabled || !hasLocalFileItems(event.dataTransfer)) return;
         event.preventDefault();
@@ -180,17 +182,12 @@ export function FileTree(props: FileTreeProps) {
           </div>
         </div>
       )}
-      {roots.map((root) => (
-        <TreeDir
-          key={root}
-          rpc={props.rpc}
-          path={root}
-          name={root}
-          depth={0}
-          localDropTarget={visibleLocalDropTarget}
-          ctx={props}
-        />
-      ))}
+      <TreeRows
+        key={JSON.stringify(roots)}
+        roots={roots}
+        localDropTarget={visibleLocalDropTarget}
+        ctx={props}
+      />
     </div>
   );
 }
@@ -205,53 +202,131 @@ export function localDropDirectoryAt(
   return row && container.contains(row) ? (row.dataset.localDropDirectory ?? fallback) : fallback;
 }
 
-interface TreeDirProps {
-  rpc: MachineRpcClient;
-  path: string;
-  name: string;
-  depth: number;
+function TreeRows({
+  roots,
+  localDropTarget,
+  ctx,
+}: {
+  roots: string[];
   localDropTarget: string | null;
   ctx: FileTreeProps;
-}
-
-function TreeDir({ rpc, path, name, depth, localDropTarget, ctx }: TreeDirProps) {
-  const revealedPaths = [
+}) {
+  const { rows, open, toggle, publish } = useFileTreeRows(
+    ctx.rpc,
+    roots,
     ctx.currentDirectoryPath,
     ctx.selectedPath,
-    ctx.revealRequest?.path,
-  ].filter((candidate): candidate is string =>
-    Boolean(
-      candidate && (candidate === path || candidate.startsWith(`${path === "/" ? "" : path}/`)),
-    ),
+    ctx.revealRequest,
   );
-  const revealedPathKey = revealedPaths.join("\0");
-  const [expansion, setExpansion] = useState(() => ({
-    expanded: depth === 0 || revealedPaths.length > 0,
-    revealedPathKey,
-  }));
-  const [entries, setEntries] = useState<FsEntry[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [dragOver, setDragOver] = useState(false);
-  const rowRef = useRef<HTMLDivElement>(null);
-  const currentDirectory = ctx.currentDirectoryPath === path;
-  const gitDecoration = ctx.gitDecorations?.[path];
-  const gitVisual = gitDecoration ? GIT_DECORATIONS[gitDecoration] : null;
-
-  if (expansion.revealedPathKey !== revealedPathKey) {
-    setExpansion({
-      expanded: revealedPaths.length > 0 ? true : expansion.expanded,
-      revealedPathKey,
+  const rowHeight = useMediaQuery(COARSE_POINTER_QUERY) ? 40 : 24;
+  const { ref, start, end, before, after, reveal } = useVirtualRows<HTMLDivElement>(
+    rows.length,
+    rowHeight,
+    rows.length > 80,
+  );
+  const active = ctx.active !== false;
+  const { currentDirectoryPath, revealRequest: request, onRevealed } = ctx;
+  // Wait for each ancestor to load, then scroll before mounting the requested file.
+  // Do not keep snapping back to the current directory on subsequent polls or scrolls.
+  const located = useRef<{ directory: string; request?: number } | null>(null);
+  useLayoutEffect(() => {
+    if (!active) {
+      located.current = null;
+      return;
+    }
+    if (
+      request
+        ? located.current?.request === request.id
+        : located.current?.directory === currentDirectoryPath
+    )
+      return;
+    const target = request?.path ?? currentDirectoryPath;
+    const index = rows.findIndex((row) => row.path === target && row.kind !== "error");
+    if (index < 0) return;
+    return reveal(index, 4, () => {
+      located.current = { directory: currentDirectoryPath, request: request?.id };
+      if (request) onRevealed?.();
     });
-  }
-  const expanded = expansion.expanded;
+  }, [active, currentDirectoryPath, request, onRevealed, rows, reveal]);
 
-  useEffect(() => {
-    if (ctx.active === false || !currentDirectory || !rowRef.current) return;
-    rowRef.current.scrollIntoView?.({ block: "nearest" });
-  }, [ctx.active, currentDirectory]);
+  return (
+    <>
+      {Array.from(open, (path) => (
+        <DirectoryReader
+          key={path}
+          rpc={ctx.rpc}
+          path={path}
+          active={active}
+          refreshSignal={ctx.refreshSignal}
+          publish={publish}
+        />
+      ))}
+      <div
+        ref={ref}
+        className="h-full overflow-auto"
+        data-file-tree-rows={rows.length}
+        style={{ overflowAnchor: "none" }}
+      >
+        <div style={{ paddingTop: before + 4, paddingBottom: after + 4 }}>
+          {rows.slice(start, end).map(({ root, path, name, depth, kind }) => {
+            const key = root + ":" + kind + ":" + path;
+            if (kind === "error") {
+              return (
+                <div
+                  key={key}
+                  role="alert"
+                  className="truncate py-0.5 text-xs text-red-400"
+                  style={{ height: rowHeight, paddingLeft: depth * 14 + 8 }}
+                  title={name}
+                >
+                  {name}
+                </div>
+              );
+            }
+            return kind === "directory" ? (
+              <TreeDir
+                key={key}
+                path={path}
+                name={name}
+                depth={depth}
+                rowHeight={rowHeight}
+                expanded={open.has(path)}
+                onToggle={toggle}
+                localDropTarget={localDropTarget}
+                ctx={ctx}
+              />
+            ) : (
+              <TreeFile
+                key={key}
+                name={name}
+                path={path}
+                depth={depth}
+                rowHeight={rowHeight}
+                ctx={ctx}
+              />
+            );
+          })}
+        </div>
+      </div>
+    </>
+  );
+}
 
+const DirectoryReader = memo(function DirectoryReader({
+  rpc,
+  path,
+  active,
+  refreshSignal,
+  publish,
+}: {
+  rpc: MachineRpcClient;
+  path: string;
+  active: boolean;
+  refreshSignal: number;
+  publish: (path: string, result: TreeListingResult) => void;
+}) {
   useEffect(() => {
-    if (!expanded || ctx.active === false) return;
+    if (!active) return;
     let cancelled = false;
     let request: ReturnType<typeof requestDirectoryListing> | undefined;
     let timer: ReturnType<typeof setTimeout> | undefined;
@@ -268,25 +343,7 @@ function TreeDir({ rpc, path, name, depth, localDropTarget, ctx }: TreeDirProps)
         complete: (result) => {
           request = undefined;
           if (cancelled) return;
-          if (result.ok) {
-            const next = sortEntries(result.entries);
-            setEntries((previous) =>
-              previous &&
-              previous.length === next.length &&
-              previous.every((entry, index) => {
-                const other = next[index]!;
-                return (
-                  entry.name === other.name &&
-                  entry.type === other.type &&
-                  entry.size === other.size &&
-                  entry.mtime === other.mtime
-                );
-              })
-                ? previous
-                : next,
-            );
-            setError(null);
-          } else setError(userErrorMessage(result.error, "加载失败"));
+          publish(path, result.ok ? result.entries : userErrorMessage(result.error, "加载失败"));
           if (isVisible()) timer = setTimeout(reload, 2000);
         },
       });
@@ -305,116 +362,109 @@ function TreeDir({ rpc, path, name, depth, localDropTarget, ctx }: TreeDirProps)
       document.removeEventListener("visibilitychange", resume);
       window.removeEventListener("focus", resume);
     };
-  }, [rpc, path, expanded, ctx.refreshSignal, ctx.active]);
+  }, [rpc, path, refreshSignal, active, publish]);
 
-  const toggle = () => {
-    setExpansion((current) => ({ ...current, expanded: !current.expanded }));
-  };
+  return null;
+});
+
+interface TreeDirProps {
+  path: string;
+  name: string;
+  depth: number;
+  rowHeight: number;
+  expanded: boolean;
+  onToggle: (path: string) => void;
+  localDropTarget: string | null;
+  ctx: FileTreeProps;
+}
+
+const TreeDir = memo(function TreeDir({
+  path,
+  name,
+  depth,
+  rowHeight,
+  expanded,
+  onToggle,
+  localDropTarget,
+  ctx,
+}: TreeDirProps) {
+  const [dragOver, setDragOver] = useState(false);
+  const currentDirectory = ctx.currentDirectoryPath === path;
+  const gitDecoration = ctx.gitDecorations?.[path];
+  const gitVisual = gitDecoration ? GIT_DECORATIONS[gitDecoration] : null;
+  const toggle = () => onToggle(path);
 
   return (
-    <div>
-      <ContextMenu>
-        <ContextMenuTrigger
-          ref={rowRef}
-          role="button"
-          tabIndex={0}
-          aria-expanded={expanded}
-          aria-current={currentDirectory ? "location" : undefined}
-          data-local-drop-directory={path}
-          data-git-descendant-status={gitDecoration}
-          draggable={depth > 0}
-          onDragStart={(event) => writeDragPayload(event, path, true)}
-          onDragOver={(event) => {
-            if (event.dataTransfer.types.includes(FILE_TREE_DRAG_TYPE)) {
-              event.preventDefault();
-              event.dataTransfer.dropEffect = "move";
-              setDragOver(true);
-            }
-          }}
-          onDragLeave={() => setDragOver(false)}
-          onDrop={(event) => {
-            if (!event.dataTransfer.types.includes(FILE_TREE_DRAG_TYPE)) return;
+    <ContextMenu>
+      <ContextMenuTrigger
+        role="button"
+        tabIndex={0}
+        aria-expanded={expanded}
+        aria-current={currentDirectory ? "location" : undefined}
+        data-local-drop-directory={path}
+        data-git-descendant-status={gitDecoration}
+        draggable={depth > 0}
+        onDragStart={(event) => writeDragPayload(event, path, true)}
+        onDragOver={(event) => {
+          if (event.dataTransfer.types.includes(FILE_TREE_DRAG_TYPE)) {
             event.preventDefault();
-            event.stopPropagation();
-            setDragOver(false);
-            const payload = readDragPayload(event);
-            if (!payload || payload.path === path) return;
-            if (payload.isDir && path.startsWith(`${payload.path}/`)) return;
-            ctx.onMove(payload.path, path, payload.isDir);
-          }}
-          onClick={toggle}
-          onDoubleClick={(event) => {
-            event.preventDefault();
-            ctx.onEnterDir(path);
-          }}
-          onKeyDown={(event) => {
-            if (event.key !== "Enter" && event.key !== " ") return;
-            event.preventDefault();
-            toggle();
-          }}
-          className={`cm-file-tree-item group flex cursor-pointer items-center gap-1 py-0.5 pr-1 text-zinc-300 hover:bg-zinc-800/60 ${
-            currentDirectory ? "bg-[var(--cm-accent-muted)] text-zinc-100" : ""
-          } ${
-            dragOver || localDropTarget === path
-              ? "bg-[var(--cm-accent-muted)] ring-1 ring-inset ring-[var(--cm-accent)]"
-              : ""
-          }`}
-          style={{ paddingLeft: `${depth * 14 + 8}px` }}
-        >
-          <span className="flex w-3 shrink-0 items-center justify-center text-zinc-500">
-            {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+            event.dataTransfer.dropEffect = "move";
+            setDragOver(true);
+          }
+        }}
+        onDragLeave={() => setDragOver(false)}
+        onDrop={(event) => {
+          if (!event.dataTransfer.types.includes(FILE_TREE_DRAG_TYPE)) return;
+          event.preventDefault();
+          event.stopPropagation();
+          setDragOver(false);
+          const payload = readDragPayload(event);
+          if (!payload || payload.path === path) return;
+          if (payload.isDir && path.startsWith(`${payload.path}/`)) return;
+          ctx.onMove(payload.path, path, payload.isDir);
+        }}
+        onClick={toggle}
+        onDoubleClick={(event) => {
+          event.preventDefault();
+          ctx.onEnterDir(path);
+        }}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" && event.key !== " ") return;
+          event.preventDefault();
+          toggle();
+        }}
+        className={`cm-file-tree-item group flex cursor-pointer items-center gap-1 py-0.5 pr-1 text-zinc-300 hover:bg-zinc-800/60 ${
+          currentDirectory ? "bg-[var(--cm-accent-muted)] text-zinc-100" : ""
+        } ${
+          dragOver || localDropTarget === path
+            ? "bg-[var(--cm-accent-muted)] ring-1 ring-inset ring-[var(--cm-accent)]"
+            : ""
+        }`}
+        style={{ height: rowHeight, paddingLeft: `${depth * 14 + 8}px` }}
+      >
+        <span className="flex w-3 shrink-0 items-center justify-center text-zinc-500">
+          {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+        </span>
+        {depth === 0 ? (
+          <RootDirectoryPath
+            path={path}
+            gitDecoration={gitDecoration}
+            onEnterDir={ctx.onEnterDir}
+          />
+        ) : (
+          <span
+            className={`min-w-0 flex-1 truncate ${gitVisual?.className ?? ""}`}
+            title={gitVisual ? `${name} · 包含 Git 变动：${gitVisual.label}` : name}
+          >
+            {name}
           </span>
-          {depth === 0 ? (
-            <RootDirectoryPath
-              path={path}
-              gitDecoration={gitDecoration}
-              onEnterDir={ctx.onEnterDir}
-            />
-          ) : (
-            <span
-              className={`min-w-0 flex-1 truncate ${gitVisual?.className ?? ""}`}
-              title={gitVisual ? `${name} · 包含 Git 变动：${gitVisual.label}` : name}
-            >
-              {name}
-            </span>
-          )}
-          <TreeItemMenu name={name} actions={directoryActions(path, name, depth > 0, ctx)} />
-        </ContextMenuTrigger>
-        <DirectoryContextMenu path={path} name={name} movable={depth > 0} ctx={ctx} />
-      </ContextMenu>
-      {expanded && error && (
-        <div
-          className="py-0.5 text-xs text-red-400"
-          style={{ paddingLeft: `${(depth + 1) * 14 + 8}px` }}
-        >
-          {error}
-        </div>
-      )}
-      {expanded &&
-        entries?.map((entry) =>
-          entry.type === "directory" ? (
-            <TreeDir
-              key={entry.name}
-              rpc={rpc}
-              path={`${path === "/" ? "" : path}/${entry.name}`}
-              name={entry.name}
-              depth={depth + 1}
-              localDropTarget={localDropTarget}
-              ctx={ctx}
-            />
-          ) : (
-            <TreeFile
-              key={entry.name}
-              entry={entry}
-              path={`${path === "/" ? "" : path}/${entry.name}`}
-              depth={depth + 1}
-              ctx={ctx}
-            />
-          ),
         )}
-    </div>
+        <TreeItemMenu name={name} actions={directoryActions(path, name, depth > 0, ctx)} />
+      </ContextMenuTrigger>
+      <DirectoryContextMenu path={path} name={name} movable={depth > 0} ctx={ctx} />
+    </ContextMenu>
   );
-}
+});
 
 /** 根行显示完整路径，每段进入对应目录；子目录行仍保留原来的展开/进入行为。 */
 function RootDirectoryPath({
@@ -464,31 +514,26 @@ function RootDirectoryPath({
   );
 }
 
-function TreeFile({
-  entry,
+const TreeFile = memo(function TreeFile({
+  name,
+  rowHeight,
   path,
   depth,
   ctx,
 }: {
-  entry: FsEntry;
+  name: string;
+  rowHeight: number;
   path: string;
   depth: number;
   ctx: FileTreeProps;
 }) {
   const selected = ctx.selectedPath === path;
-  const rowRef = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (ctx.active === false || ctx.revealRequest?.path !== path || !rowRef.current) return;
-    rowRef.current.scrollIntoView?.({ block: "nearest" });
-    ctx.onRevealed?.();
-  }, [ctx, path]);
   const status = ctx.fileStatuses?.[path];
   const gitDecoration = ctx.gitDecorations?.[path];
   const gitVisual = gitDecoration ? GIT_DECORATIONS[gitDecoration] : null;
   return (
     <ContextMenu>
       <ContextMenuTrigger
-        ref={rowRef}
         role="button"
         tabIndex={0}
         draggable
@@ -503,13 +548,13 @@ function TreeFile({
         className={`cm-file-tree-item group flex cursor-pointer items-center gap-1 py-0.5 pr-1 hover:bg-zinc-800/60 ${
           selected ? "bg-zinc-800 text-zinc-100" : "text-zinc-400"
         }`}
-        style={{ paddingLeft: `${depth * 14 + 8 + 12}px` }}
+        style={{ height: rowHeight, paddingLeft: `${depth * 14 + 8 + 12}px` }}
       >
         <span
           className={`min-w-0 flex-1 truncate ${gitVisual?.className ?? ""}`}
-          title={gitVisual ? `${entry.name} · Git：${gitVisual.label}` : entry.name}
+          title={gitVisual ? `${name} · Git：${gitVisual.label}` : name}
         >
-          {entry.name}
+          {name}
         </span>
         {gitVisual && (
           <span
@@ -528,12 +573,12 @@ function TreeFile({
             title={status.saving ? "保存中" : "未保存"}
           />
         )}
-        <TreeItemMenu name={entry.name} actions={fileActions(path, entry.name, ctx)} />
+        <TreeItemMenu name={name} actions={fileActions(path, name, ctx)} />
       </ContextMenuTrigger>
-      <FileContextMenu path={path} name={entry.name} ctx={ctx} />
+      <FileContextMenu path={path} name={name} ctx={ctx} />
     </ContextMenu>
   );
-}
+});
 
 function writeDragPayload(event: React.DragEvent<HTMLElement>, path: string, isDir: boolean): void {
   event.stopPropagation();

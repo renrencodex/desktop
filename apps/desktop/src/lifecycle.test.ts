@@ -104,4 +104,29 @@ describe("Desktop unsaved-content lifecycle", () => {
     expect(confirm).not.toHaveBeenCalled();
     expect(exit).not.toHaveBeenCalled();
   });
+
+  test("a failed or asynchronous dialog never authorizes discarding a draft", async () => {
+    const exit = mock(async () => undefined);
+    for (const answer of [
+      () => Promise.resolve(false),
+      () => Promise.resolve(true),
+      () => Promise.reject(new Error("denied")),
+      () => {
+        throw new Error("unavailable");
+      },
+    ]) {
+      // The WebView declares confirm as boolean even if an injected script replaces it.
+      const confirm = answer as unknown as () => boolean;
+      expect(confirmDiscardUnsavedChanges(true, confirm)).toBe(false);
+      await handleDesktopExitRequest({
+        dirty: true,
+        updateBusy: false,
+        confirm,
+        notifyUpdateBusy: () => {},
+        restore: async () => {},
+        exit,
+      });
+      expect(exit).not.toHaveBeenCalled();
+    }
+  });
 });

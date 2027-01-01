@@ -2,7 +2,7 @@
  * 文件管理 UI 纯逻辑工具（路径处理 / 树排序 / Monaco language 推断 / 二进制检测）。
  * 全部为 posix 路径（远端是 Linux VM），不依赖 DOM，供单测覆盖。
  */
-import type { FsEntry } from "@cloud-machine/client-contracts";
+export { sortEntries } from "@cloud-machine/workspace-ui/file-tree-model";
 
 /** 规范化 posix 路径：折叠重复 "/" 与 "."，解析 ".."，保证以 "/" 开头。 */
 export function normalizePath(path: string): string {
@@ -103,16 +103,6 @@ export function breadcrumbs(path: string): { name: string; path: string }[] {
   if (normalized === "/") return [];
   const segs = normalized.split("/").filter(Boolean);
   return segs.map((name, i) => ({ name, path: "/" + segs.slice(0, i + 1).join("/") }));
-}
-
-/** 树节点排序：目录在前，同类按名称（localeCompare，大小写不敏感优先）。 */
-export function sortEntries(entries: FsEntry[]): FsEntry[] {
-  return [...entries].sort((a, b) => {
-    const dirA = a.type === "directory" ? 0 : 1;
-    const dirB = b.type === "directory" ? 0 : 1;
-    if (dirA !== dirB) return dirA - dirB;
-    return a.name.localeCompare(b.name, undefined, { sensitivity: "base" });
-  });
 }
 
 /** 按扩展名推断 Monaco language id（未匹配走 plaintext）。 */

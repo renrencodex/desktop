@@ -1,3 +1,5 @@
+import { confirmSynchronously } from "@cloud-machine/native-client-ui/lib/confirm-action";
+
 export const DESKTOP_HISTORY_INDEX = "__renrencodexDesktopHistoryIndex";
 
 export function readDesktopHistoryIndex(state: unknown): number | null {
@@ -12,7 +14,7 @@ export function withDesktopHistoryIndex(state: unknown, index: number): Record<s
 }
 
 export function confirmDiscardUnsavedChanges(dirty: boolean, confirm: () => boolean): boolean {
-  return !dirty || confirm();
+  return !dirty || confirmSynchronously(confirm);
 }
 
 export function sessionExpiryDisposition(dirty: boolean): "preserve-draft" | "logout" {
@@ -40,9 +42,7 @@ export async function handleDesktopExitRequest(options: {
     options.notifyUpdateBusy();
     return;
   }
-  if (options.dirty) {
-    await options.restore();
-    if (!options.confirm()) return;
-  }
+  if (options.dirty) await options.restore();
+  if (!confirmDiscardUnsavedChanges(options.dirty, options.confirm)) return;
   await options.exit();
 }

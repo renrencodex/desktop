@@ -39,6 +39,9 @@
     "./repository-branch": "./src/repository-branch.tsx",
     "./repository-branch.css": "./src/repository-branch.css",
     "./workspace-diff-tree": "./src/workspace-diff-tree.ts",
+    "./workspace-diff-patch": "./src/workspace-diff-patch.tsx",
+    "./virtual-rows": "./src/virtual-rows.ts",
+    "./file-tree-model": "./src/file-tree-model.ts",
     "./styles.css": "./src/styles.css"
   },
   "scripts": {

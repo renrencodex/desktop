@@ -16,6 +16,7 @@ import {
   createTerminalRenderer,
   type TerminalRenderer,
 } from "@cloud-machine/native-client-ui/lib/terminal-renderer";
+import { bindDesktopUiMonitor } from "../src/desktop-ui-monitor";
 import { bindDesktopWindowViewport } from "../src/desktop-window-viewport";
 import type { Window as NativeWindow } from "@tauri-apps/api/window";
 
@@ -44,6 +45,7 @@ export interface PreviewFixture {
     minimized: boolean;
     scaleFactor: number;
     fails: boolean;
+    hangs: boolean;
   };
   bindViewport(): void;
   minimize(): void;
@@ -85,6 +87,7 @@ const fixture: PreviewFixture = {
     minimized: false,
     scaleFactor: devicePixelRatio,
     fails: false,
+    hangs: false,
   },
   bindViewport() {},
   minimize() {},
@@ -169,10 +172,12 @@ const host = {
 const client = new QueryClient();
 const root = createRoot(document.getElementById("root")!);
 let binding: ReturnType<typeof bindDesktopWindowViewport> | undefined;
+let monitor: ReturnType<typeof bindDesktopUiMonitor> | undefined;
 let terminal: TerminalRenderer | undefined;
 fixture.unmount = () => {
   root.unmount();
   terminal?.dispose();
+  monitor?.dispose();
   binding?.dispose();
 };
 fixture.openTerminal = async (backend) => {
@@ -204,6 +209,7 @@ fixture.openTerminal = async (backend) => {
   });
 };
 fixture.bindViewport = () => {
+  monitor?.dispose();
   binding?.dispose();
   const events = new Set<() => void>();
   const onEvent = async (callback: () => void) => {
@@ -216,10 +222,13 @@ fixture.bindViewport = () => {
   binding = bindDesktopWindowViewport(
     {
       innerSize: async () => {
+        if (fixture.native.hangs) return new Promise(() => {});
         if (fixture.native.fails) throw Error("native read failed");
         return { width: fixture.native.width, height: fixture.native.height };
       },
       isMinimized: async () => fixture.native.minimized,
+      isVisible: async () => !fixture.native.minimized,
+      listen: (_name: string, callback: () => void) => onEvent(callback),
       scaleFactor: async () => fixture.native.scaleFactor,
       onFocusChanged: onEvent,
       onResized: onEvent,
@@ -231,6 +240,7 @@ fixture.bindViewport = () => {
     } as unknown as NativeWindow,
     window,
   );
+  monitor = bindDesktopUiMonitor(window, async () => {}, binding.recoverIfStalled);
   fixture.minimize = binding.hideToTray;
 };
 

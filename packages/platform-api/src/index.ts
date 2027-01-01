@@ -19,6 +19,8 @@ export type {
   PreviewWebviewCaptureRequest,
   PreviewWebviewSnapshot,
   DeepLinkPayload,
+  DesktopUiPhase,
+  DesktopUiPulse,
   DesktopUpdateInfo,
   DesktopUpdateProgress,
   NativeError,

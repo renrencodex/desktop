@@ -10,13 +10,16 @@ export type WorkspaceDiffLineKind = "metadata" | "hunk" | "context" | "addition"
 export function createWorkspaceDiffLineClassifier(): (line: string) => WorkspaceDiffLineKind {
   let columns = 0;
   return (line) => {
-    if (/^diff --(?:git|cc|combined) /.test(line)) columns = 0;
-    const hunk = /^(@{2,}) /.exec(line);
+    // A sub-MiB patch can contain hundreds of thousands of single-prefix lines.
+    const first = line[0];
+    if (first === "d" && /^diff --(?:git|cc|combined) /.test(line)) columns = 0;
+    const hunk = first === "@" && /^(@{2,}) /.exec(line);
     if (hunk) {
       columns = hunk[1]!.length - 1;
       return "hunk";
     }
     if (!columns) return "metadata";
+    if (columns === 1) return first === "+" ? "addition" : first === "-" ? "deletion" : "context";
     const prefix = line.slice(0, columns);
     if (prefix.length === columns && /^[ +-]+$/.test(prefix)) {
       if (prefix.includes("+")) return "addition";

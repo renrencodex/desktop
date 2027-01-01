@@ -12,6 +12,7 @@ import { useState } from "react";
 
 import { useClientHost } from "../host";
 import { api } from "../lib/api";
+import { confirmAction } from "../lib/confirm-action";
 import {
   normalizePreviewUrlHostname,
   portsRefetchInterval,
@@ -252,7 +253,7 @@ export function PortsPanel({ machineId, active = true }: { machineId: string; ac
     if (
       visibility === "public" &&
       (accessMode === "ssh" || accessMode === "tcp") &&
-      !window.confirm(
+      !confirmAction(
         `${EXPOSURE_LABEL[accessMode]} 模式会把原始端口开放到公网。请确认目标服务已配置自己的身份认证和访问控制。`,
       )
     ) {

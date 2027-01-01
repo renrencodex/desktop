@@ -40,6 +40,7 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { api } from "../lib/api";
+import { confirmAction } from "../lib/confirm-action";
 import { lifecycleLabel, regionLabel } from "../lib/display-labels";
 import { partitionMachineList } from "../lib/machine-list";
 import { useUnsavedNavigationGuard } from "../lib/navigation-guard";
@@ -243,11 +244,11 @@ function Shell({ children }: { children: ReactNode }) {
         return (
           !runtime.hasUnsaved ||
           remainsInRetainedShell ||
-          window.confirm("离开控制台会丢失未保存文件，确定继续吗？")
+          confirmAction("离开控制台会丢失未保存文件，确定继续吗？")
         );
       return (
         dirtyFileCount === 0 ||
-        window.confirm(
+        confirmAction(
           `还有 ${dirtyFileCount} 个文件未保存。离开当前项目或电脑会丢失这些修改，确定继续吗？`,
         )
       );

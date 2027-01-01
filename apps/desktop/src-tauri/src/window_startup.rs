@@ -248,7 +248,7 @@ impl State {
 mod native {
     use super::{Request, RevealRequest, StartupWindow, State};
     use std::time::Duration;
-    use tauri::{AppHandle, Manager, WebviewWindow};
+    use tauri::{AppHandle, Manager, Window};
     use windows::{
         Win32::Graphics::Dwm::{
             DWMWA_CLOAK, DWMWA_TRANSITIONS_FORCEDISABLED, DWMWINDOWATTRIBUTE, DwmSetWindowAttribute,
@@ -256,11 +256,7 @@ mod native {
         core::BOOL,
     };
 
-    fn attribute(
-        window: &WebviewWindow,
-        name: DWMWINDOWATTRIBUTE,
-        value: bool,
-    ) -> Result<(), String> {
+    fn attribute(window: &Window, name: DWMWINDOWATTRIBUTE, value: bool) -> Result<(), String> {
         let hwnd = window.hwnd().map_err(|error| error.to_string())?;
         let value = BOOL::from(value);
         // DWM consumes a BOOL synchronously; its pointer is valid for this call.
@@ -276,7 +272,7 @@ mod native {
         .map_err(|error| error.to_string())
     }
 
-    impl StartupWindow for WebviewWindow {
+    impl StartupWindow for Window {
         fn cloak(&self, enabled: bool) -> Result<(), String> {
             attribute(self, DWMWA_CLOAK, enabled)
         }
@@ -318,7 +314,7 @@ mod native {
     // Window mutations stay on the UI thread; State also handles SAME-thread
     // reentrancy, which run_on_main_thread alone does not prevent.
     fn process(app: &AppHandle, request: Option<Request>) {
-        let Some(window) = app.get_webview_window("main") else {
+        let Some(window) = crate::main_window(app) else {
             return;
         };
         let result = app.state::<State>().dispatch(&window, request);

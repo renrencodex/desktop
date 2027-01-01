@@ -1,14 +1,14 @@
 use std::{fs, path::PathBuf};
 
 use client_protocol::{
-    ClipboardWriteRequest, DeepLinkPayload, DesktopUpdateInfo, DesktopUpdateProgress,
-    InvitationPosterAction, InvitationPosterRequest, MobileDownloadCreateRequest,
-    MobileDownloadWriteRequest, MobileDownloadWriteResponse, MobileDownloadWriterRequest,
-    MobileDownloadWriterResponse, NativeError, NativeErrorCode, NotificationRequest,
-    OpenExternalRequest, PreviewColorScheme, PreviewWebviewBounds, PreviewWebviewBoundsRequest,
-    PreviewWebviewCaptureRequest, PreviewWebviewCloseRequest, PreviewWebviewOpenRequest,
-    PreviewWebviewSnapshot, PreviewWebviewVisibilityRequest, SecureStorageGetRequest,
-    SecureStorageKey, SecureStorageSetRequest,
+    ClipboardWriteRequest, DeepLinkPayload, DesktopUiPhase, DesktopUiPulse, DesktopUpdateInfo,
+    DesktopUpdateProgress, InvitationPosterAction, InvitationPosterRequest,
+    MobileDownloadCreateRequest, MobileDownloadWriteRequest, MobileDownloadWriteResponse,
+    MobileDownloadWriterRequest, MobileDownloadWriterResponse, NativeError, NativeErrorCode,
+    NotificationRequest, OpenExternalRequest, PreviewColorScheme, PreviewWebviewBounds,
+    PreviewWebviewBoundsRequest, PreviewWebviewCaptureRequest, PreviewWebviewCloseRequest,
+    PreviewWebviewOpenRequest, PreviewWebviewSnapshot, PreviewWebviewVisibilityRequest,
+    SecureStorageGetRequest, SecureStorageKey, SecureStorageSetRequest,
 };
 use ts_rs::TS;
 
@@ -16,6 +16,8 @@ fn main() {
     let declarations = [
         OpenExternalRequest::decl(),
         ClipboardWriteRequest::decl(),
+        DesktopUiPhase::decl(),
+        DesktopUiPulse::decl(),
         InvitationPosterAction::decl(),
         InvitationPosterRequest::decl(),
         NotificationRequest::decl(),
