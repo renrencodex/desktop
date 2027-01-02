@@ -1,6 +1,7 @@
 import type { PlatformCapability } from "@cloud-machine/client-core";
 
 import type {
+  ClipboardImage,
   DeepLinkPayload,
   DesktopUpdateInfo,
   DesktopUpdateProgress,
@@ -58,6 +59,7 @@ export function createTauriPlatformApi({
     "clipboard-write",
   ]);
   if (kind === "desktop") {
+    capabilities.add("clipboard-read-image");
     capabilities.add("invitation-poster");
     capabilities.add("download-directory");
     capabilities.add("isolated-preview");
@@ -70,6 +72,17 @@ export function createTauriPlatformApi({
       writeText: async (text) => {
         await invoke<void>("clipboard_write", { request: { text } });
       },
+      readImage:
+        kind === "desktop"
+          ? async () => {
+              const image = await invoke<ClipboardImage | null>("read_terminal_clipboard_image");
+              if (!image) return null;
+              const raw = atob(image.pngBase64);
+              const bytes = new Uint8Array(raw.length);
+              for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+              return bytes;
+            }
+          : undefined,
     },
     exportInvitationPoster:
       kind === "desktop"

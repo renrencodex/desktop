@@ -6,6 +6,7 @@ export type PlatformCapability =
   | "notification"
   | "external-browser"
   | "clipboard-write"
+  | "clipboard-read-image"
   | "invitation-poster"
   | "download-directory"
   | "file-save"

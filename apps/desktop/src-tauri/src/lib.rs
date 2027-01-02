@@ -28,6 +28,7 @@ use tauri_plugin_deep_link::DeepLinkExt;
 use tauri_plugin_opener::OpenerExt;
 use tauri_plugin_updater::{Update, UpdaterExt};
 
+mod clipboard_image;
 mod desktop_tray;
 mod invitation_poster;
 mod preview_lifecycle;
@@ -1023,6 +1024,7 @@ pub fn run() {
             open_external,
             open_download_directory,
             clipboard_write,
+            clipboard_image::read_terminal_clipboard_image,
             invitation_poster::export_invitation_poster,
             secure_storage_get,
             secure_storage_set,

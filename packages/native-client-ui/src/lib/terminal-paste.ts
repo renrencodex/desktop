@@ -1,3 +1,5 @@
+import { clipboardImages } from "@cloud-machine/workspace-ui/terminal-clipboard";
+
 /** Normalize clipboard line endings to the single carriage return expected by a PTY. */
 export function normalizeTerminalPaste(data: string): string {
   return data.replace(/\r?\n/g, "\r");
@@ -9,14 +11,28 @@ export function normalizeTerminalPaste(data: string): string {
  */
 export function bindNormalizedTerminalPaste(
   host: HTMLElement,
-  options: { isReadOnly(): boolean; paste(data: string): void },
+  options: {
+    isReadOnly(): boolean;
+    paste(data: string): void;
+    pasteImages?(images: Blob[]): void;
+    onEmptyPaste?(): void;
+  },
 ) {
   const onPaste = (event: ClipboardEvent) => {
-    if (!event.clipboardData) return;
-    const data = event.clipboardData.getData("text/plain");
     event.preventDefault();
     event.stopImmediatePropagation();
-    if (data && !options.isReadOnly()) options.paste(normalizeTerminalPaste(data));
+    if (options.isReadOnly()) return;
+    const data = event.clipboardData;
+    if (data && options.pasteImages) {
+      const images = clipboardImages(data);
+      if (images.length) {
+        options.pasteImages(images);
+        return;
+      }
+    }
+    const text = data?.getData("text/plain");
+    if (text) options.paste(normalizeTerminalPaste(text));
+    else if (event.isTrusted) options.onEmptyPaste?.();
   };
 
   host.addEventListener("paste", onPaste, true);

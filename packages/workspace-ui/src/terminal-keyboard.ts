@@ -315,6 +315,7 @@ export interface TerminalKeyboardBinding {
   send(data: string): void;
   copy(): void;
   paste(): void;
+  onNativePasteShortcut?(plainText: boolean): void;
   history(pages: -1 | 1): void;
 }
 
@@ -343,6 +344,8 @@ export function bindTerminalKeyboard(container: HTMLElement, binding: TerminalKe
     if (action.kind === "pass") return;
     // Native paste needs the browser default but must not emit ^V/Insert as well.
     if (action.kind !== "native-paste" || binding.isReadOnly()) event.preventDefault();
+    else if (event.isTrusted)
+      binding.onNativePasteShortcut?.(event.shiftKey && (event.ctrlKey || event.metaKey));
     event.stopImmediatePropagation();
     dispatch(action);
   };
@@ -367,13 +370,15 @@ export function bindTerminalKeyboard(container: HTMLElement, binding: TerminalKe
 }
 
 /** An async clipboard read may not outlive even a temporary focus/visibility change. */
-export function guardTerminalClipboardRead(container: HTMLElement) {
+export function guardTerminalClipboardRead(container: HTMLElement, onInvalidated?: () => void) {
   const document = container.ownerDocument;
   const window = document.defaultView;
   const initialFocus = document.activeElement;
   let valid = !document.hidden && document.hasFocus();
   const invalidate = () => {
+    if (!valid) return;
     valid = false;
+    onInvalidated?.();
   };
   const onFocus = (event: FocusEvent) => {
     if (event.target !== initialFocus && !container.contains(event.target as Node | null))

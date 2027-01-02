@@ -1,8 +1,8 @@
 use url::Url;
 
 pub use client_protocol::{
-    ClipboardWriteRequest, DeepLinkPayload, DesktopUiPhase, DesktopUiPulse, DesktopUpdateInfo,
-    DesktopUpdateProgress, InvitationPosterAction, InvitationPosterRequest,
+    ClipboardImage, ClipboardWriteRequest, DeepLinkPayload, DesktopUiPhase, DesktopUiPulse,
+    DesktopUpdateInfo, DesktopUpdateProgress, InvitationPosterAction, InvitationPosterRequest,
     MobileDownloadCreateRequest, MobileDownloadWriteRequest, MobileDownloadWriteResponse,
     MobileDownloadWriterRequest, MobileDownloadWriterResponse, NativeError, NativeErrorCode,
     PreviewColorScheme, PreviewWebviewBounds, PreviewWebviewBoundsRequest,

@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
 import { ClipboardPaste, Copy, X } from "lucide-react";
+import { clipboardImages } from "@cloud-machine/workspace-ui/terminal-clipboard";
 
 export type TerminalClipboardFallback = { mode: "copy"; text: string } | { mode: "paste" };
 
@@ -77,11 +78,13 @@ export function TerminalClipboardFallbackPanel({
   canPaste,
   onClose,
   onSubmit,
+  onPasteImages,
 }: {
   value: TerminalClipboardFallback;
   canPaste: boolean;
   onClose: () => void;
   onSubmit: (text: string) => void;
+  onPasteImages?: (images: Blob[]) => void;
 }) {
   const [draft, setDraft] = useState("");
   const textarea = useRef<HTMLTextAreaElement | null>(null);
@@ -103,6 +106,13 @@ export function TerminalClipboardFallbackPanel({
           readOnly={copying}
           value={copying ? value.text : draft}
           onChange={(event) => setDraft(event.target.value)}
+          onPaste={(event) => {
+            if (copying || !canPaste || !onPasteImages || draft) return;
+            const images = clipboardImages(event.clipboardData);
+            if (!images.length) return;
+            event.preventDefault();
+            onPasteImages(images);
+          }}
           onFocus={(event) => {
             if (copying) event.currentTarget.select();
           }}

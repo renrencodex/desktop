@@ -66,6 +66,29 @@ describe("createWebPlatformApi", () => {
 });
 
 describe("createTauriPlatformApi", () => {
+  test("仅 Desktop 能按需读取剪贴板位图，IPC 不接受路径", async () => {
+    const calls: unknown[] = [];
+    const deps = {
+      invoke: async (name: string, args?: Record<string, unknown>) => {
+        calls.push([name, args]);
+        return (calls.length === 1 ? { pngBase64: "iVBORw==" } : null) as never;
+      },
+      listen: async () => () => {},
+      createChannel: () => ({}),
+    };
+    const desktop = createTauriPlatformApi(deps);
+    const mobile = createTauriPlatformApi({ ...deps, kind: "mobile" });
+    expect(hasCapability(desktop, "clipboard-read-image")).toBe(true);
+    expect(mobile.clipboard.readImage).toBeUndefined();
+    expect(calls).toEqual([]);
+    expect(await desktop.clipboard.readImage!()).toEqual(new Uint8Array([137, 80, 78, 71]));
+    expect(await desktop.clipboard.readImage!()).toBeNull();
+    expect(calls).toEqual([
+      ["read_terminal_clipboard_image", undefined],
+      ["read_terminal_clipboard_image", undefined],
+    ]);
+  });
+
   test("Desktop 海报仅提交动作和有界 JPEG，拒绝空文件、PNG 与超大文件", async () => {
     const calls: unknown[] = [];
     const api = createTauriPlatformApi({

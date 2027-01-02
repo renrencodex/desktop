@@ -4,6 +4,8 @@ export type OpenExternalRequest = { url: string };
 
 export type ClipboardWriteRequest = { text: string };
 
+export type ClipboardImage = { pngBase64: string };
+
 export type DesktopUiPhase = "active" | "restoring" | "suspended" | "hidden" | "failed";
 
 export type DesktopUiPulse = {

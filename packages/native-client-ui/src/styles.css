@@ -1,6 +1,7 @@
 @import "@cloud-machine/workspace-ui/reward-titlebar.css";
 @source "./";
 @source "../../workspace-ui/src/model-billing.tsx";
+@source "../../workspace-ui/src/terminal-image-paste.tsx";
 @source "../../workspace-ui/src/workspace-diff-patch.tsx";
 
 @font-face {

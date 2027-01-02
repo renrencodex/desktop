@@ -31,6 +31,8 @@
     "./file-preview-policy": "./src/file-preview-policy.ts",
     "./file-preview-images": "./src/file-preview-images.tsx",
     "./terminal-osc52": "./src/terminal-osc52.ts",
+    "./terminal-clipboard": "./src/terminal-clipboard.ts",
+    "./terminal-image-paste": "./src/terminal-image-paste.tsx",
     "./terminal-keyboard": "./src/terminal-keyboard.ts",
     "./terminal-font": "./src/terminal-font.ts",
     "./terminal-canvas-selection": "./src/terminal-canvas-selection.ts",

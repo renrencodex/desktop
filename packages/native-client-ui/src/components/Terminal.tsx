@@ -19,6 +19,10 @@ import {
   terminalFontFamily,
 } from "@cloud-machine/workspace-ui/terminal-font";
 import { ApplicationPaneResizingContext } from "@cloud-machine/workspace-ui/application-pane-split";
+import {
+  TerminalImageProgress,
+  useTerminalPaste,
+} from "@cloud-machine/workspace-ui/terminal-image-paste";
 import { bindTerminalSizeSync } from "@cloud-machine/workspace-ui/terminal-size-sync";
 import {
   clientPerformanceNow,
@@ -61,6 +65,8 @@ import {
   type TerminalRenderer,
   type TerminalKeyboardHost,
 } from "../lib/terminal-renderer";
+import { MachineRpcClient } from "../lib/machine-rpc";
+import { createMachineUploadSession } from "../lib/machine-upload";
 import { getThemeDefinition, type ThemeId } from "../lib/themes";
 import { useThemeStore } from "../stores/theme";
 import {
@@ -439,45 +445,48 @@ export function Terminal({
     setClipboardError(null);
   }, []);
 
-  const pasteClipboard = useCallback(async () => {
-    const renderer = rendererRef.current;
-    const container = containerRef.current;
-    const ws = wsRef.current;
-    if (
-      !renderer ||
-      !container ||
-      stateRef.current !== "connected" ||
-      ws?.readyState !== WebSocket.OPEN
-    )
-      return;
-    const epoch = clipboardEpochRef.current;
-    const guard = guardTerminalClipboardRead(container);
-    const valid = () =>
-      rendererRef.current === renderer &&
-      wsRef.current === ws &&
-      clipboardEpochRef.current === epoch &&
-      stateRef.current === "connected" &&
-      activeRef.current &&
-      focusedRef.current &&
-      guard.valid();
-    try {
-      const text = await navigator.clipboard.readText();
-      if (!valid()) return;
-      if (!text) {
-        setClipboardFallback({ mode: "paste" });
-        return;
-      }
-      renderer.paste(text);
-      setBlankMenuPoint(null);
+  const {
+    paste: pasteClipboard,
+    watchNativeShortcut,
+    progress: imageProgress,
+    cancel: cancelPaste,
+    allowInput: allowTerminalInput,
+  } = useTerminalPaste({
+    enabled: active && focused && keepConnected && !closing && state === "connected",
+    nativeImage: platform.clipboard.readImage,
+    createRpc: () =>
+      new MachineRpcClient({
+        machineId,
+        getTicket: () => createMachineConnectionTicket(machineId, "rpc"),
+      }),
+    createUpload: (signal) => createMachineUploadSession(machineId, signal),
+    target() {
+      const renderer = rendererRef.current;
+      const container = containerRef.current;
+      const ws = wsRef.current;
+      if (!renderer || !container || !ws) return null;
+      const epoch = clipboardEpochRef.current;
+      return {
+        container,
+        valid: () =>
+          rendererRef.current === renderer &&
+          wsRef.current === ws &&
+          ws.readyState === WebSocket.OPEN &&
+          clipboardEpochRef.current === epoch &&
+          stateRef.current === "connected" &&
+          !desktopLayoutGate.isSuspended() &&
+          activeRef.current &&
+          focusedRef.current,
+        paste: (data) => renderer.paste(data),
+      };
+    },
+    hideMenu: () => setBlankMenuPoint(null),
+    manualPaste: () => {
       setClipboardError(null);
-    } catch {
-      if (!valid()) return;
       setClipboardFallback({ mode: "paste" });
-      setClipboardError(null);
-    } finally {
-      guard.dispose();
-    }
-  }, []);
+    },
+    setError: setClipboardError,
+  });
 
   const applyTouchShift = useCallback((value: boolean) => {
     touchShiftArmedRef.current = value;
@@ -559,6 +568,9 @@ export function Terminal({
     keyboardHostRef.current = {
       copy: () => void copySelection(),
       paste: () => void pasteClipboard(),
+      pasteImages: (images) => void pasteClipboard(images),
+      onEmptyPaste: () => void pasteClipboard(undefined, true),
+      onNativePasteShortcut: watchNativeShortcut,
       history: {
         alternateScreen: () => historyPosition()?.alternateScreen ?? null,
         page: (pages) => {
@@ -569,7 +581,7 @@ export function Terminal({
         },
       },
     };
-  }, [copySelection, pasteClipboard, seekTerminalHistory]);
+  }, [copySelection, pasteClipboard, watchNativeShortcut, seekTerminalHistory]);
 
   const scrollToBottom = useCallback((): "local" | "remote" | null => {
     const renderer = rendererRef.current;
@@ -660,6 +672,7 @@ export function Terminal({
       connectionTimer = null;
     };
     let connecting = false;
+    let foregroundProcess: string | null | undefined;
     let authorizationRevoked = false;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let reconnectAttempt = 0;
@@ -860,6 +873,10 @@ export function Terminal({
         keyboardHost: {
           copy: () => keyboardHostRef.current.copy(),
           paste: () => keyboardHostRef.current.paste(),
+          pasteImages: (images) => keyboardHostRef.current.pasteImages?.(images),
+          onEmptyPaste: () => keyboardHostRef.current.onEmptyPaste?.(),
+          onNativePasteShortcut: (plainText) =>
+            keyboardHostRef.current.onNativePasteShortcut?.(plainText),
           history: {
             alternateScreen: () => keyboardHostRef.current.history?.alternateScreen() ?? null,
             page: (pages) => keyboardHostRef.current.history?.page(pages),
@@ -1132,7 +1149,13 @@ export function Terminal({
                     }
                     break;
                   case "foreground":
-                    if (attachmentActive) onForegroundRef.current?.(message.processName ?? null);
+                    if (attachmentActive) {
+                      const next = message.processName ?? null;
+                      if (foregroundProcess !== undefined && foregroundProcess !== next)
+                        cancelPaste();
+                      foregroundProcess = next;
+                      onForegroundRef.current?.(next);
+                    }
                     break;
                   case "scrollback": {
                     if (!attachmentActive) break;
@@ -1322,6 +1345,7 @@ export function Terminal({
 
         subscriptions.push(
           renderer.onData((data) => {
+            if (!allowTerminalInput(data)) return;
             const ws = wsRef.current;
             if (ws?.readyState === WebSocket.OPEN && stateRef.current === "connected") {
               ws.send(JSON.stringify({ type: "input", data: textToBase64(data) }));
@@ -1395,6 +1419,7 @@ export function Terminal({
 
     return () => {
       disposed = true;
+      cancelPaste();
       cancelAnimationFrame(initialFocusFrame);
       initialization.abort();
       disconnect();
@@ -1421,6 +1446,8 @@ export function Terminal({
     applyKeyboardAllowed,
     syncLocalScrollPosition,
     writeOsc52Clipboard,
+    cancelPaste,
+    allowTerminalInput,
     setRemoteScrollPosition,
   ]);
 
@@ -1664,6 +1691,7 @@ export function Terminal({
             </ContextMenuItem>
           </ContextMenuContent>
         </ContextMenu>
+        {imageProgress && <TerminalImageProgress progress={imageProgress} onCancel={cancelPaste} />}
         {!isPhone && scrollbarAvailable && (
           <TerminalScrollbar
             state={scrollbarPosition}
@@ -1692,6 +1720,12 @@ export function Terminal({
             onClose={() => {
               setClipboardFallback(null);
               focusTerminalLater();
+            }}
+            onPasteImages={(images) => {
+              if (stateRef.current !== "connected") return;
+              setClipboardFallback(null);
+              rendererRef.current?.focus();
+              void pasteClipboard(images);
             }}
             onSubmit={(text) => {
               if (stateRef.current !== "connected") return;

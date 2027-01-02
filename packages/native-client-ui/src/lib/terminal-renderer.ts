@@ -106,6 +106,9 @@ export function prewarmTerminalRenderer(): void {
 export interface TerminalKeyboardHost {
   copy(): void;
   paste(): void;
+  pasteImages?(images: Blob[]): void;
+  onEmptyPaste?(): void;
+  onNativePasteShortcut?(plainText?: boolean): void;
   /** Omit for local/rescue history. Persistent sessions must supply authoritative state. */
   history?: {
     alternateScreen(): boolean | null;
@@ -184,6 +187,7 @@ export async function createTerminalRenderer(
     },
     copy: () => options.keyboardHost.copy(),
     paste: () => options.keyboardHost.paste(),
+    onNativePasteShortcut: options.keyboardHost.onNativePasteShortcut,
     history: (pages) => {
       if (options.keyboardHost.history) options.keyboardHost.history.page(pages);
       else surface.scrollToOffset(terminalHistoryPageOffset(surface.getScrollState(), pages));
@@ -192,6 +196,8 @@ export async function createTerminalRenderer(
   const nativePaste = bindNormalizedTerminalPaste(container, {
     isReadOnly: () => readOnly,
     paste: (data) => surface.paste(data),
+    pasteImages: options.keyboardHost.pasteImages,
+    onEmptyPaste: options.keyboardHost.onEmptyPaste,
   });
   const setReadOnly = surface.setReadOnly;
   const dispose = surface.dispose;

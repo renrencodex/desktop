@@ -1,8 +1,8 @@
 use std::{fs, path::PathBuf};
 
 use client_protocol::{
-    ClipboardWriteRequest, DeepLinkPayload, DesktopUiPhase, DesktopUiPulse, DesktopUpdateInfo,
-    DesktopUpdateProgress, InvitationPosterAction, InvitationPosterRequest,
+    ClipboardImage, ClipboardWriteRequest, DeepLinkPayload, DesktopUiPhase, DesktopUiPulse,
+    DesktopUpdateInfo, DesktopUpdateProgress, InvitationPosterAction, InvitationPosterRequest,
     MobileDownloadCreateRequest, MobileDownloadWriteRequest, MobileDownloadWriteResponse,
     MobileDownloadWriterRequest, MobileDownloadWriterResponse, NativeError, NativeErrorCode,
     NotificationRequest, OpenExternalRequest, PreviewColorScheme, PreviewWebviewBounds,
@@ -16,6 +16,7 @@ fn main() {
     let declarations = [
         OpenExternalRequest::decl(),
         ClipboardWriteRequest::decl(),
+        ClipboardImage::decl(),
         DesktopUiPhase::decl(),
         DesktopUiPulse::decl(),
         InvitationPosterAction::decl(),

@@ -14,7 +14,7 @@ tauri-build.workspace = true
 [dependencies]
 base64 = "0.22"
 client-native = { path = "../../../crates/client-native" }
-image = { version = "0.25", default-features = false, features = ["jpeg"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 rfd = { version = "=0.17.2", default-features = false, features = ["gtk3", "common-controls-v6"] }
 serde_json.workspace = true
 tauri = { workspace = true, features = ["tray-icon", "unstable"] }

@@ -12,6 +12,7 @@ import type {
 } from "./generated/client-protocol";
 
 export type {
+  ClipboardImage,
   ClipboardWriteRequest,
   InvitationPosterAction,
   InvitationPosterRequest,
@@ -46,6 +47,8 @@ export interface PlatformApi {
   readonly capabilities: ReadonlySet<PlatformCapability>;
   clipboard: {
     writeText(text: string): Promise<void>;
+    /** Desktop fallback for explicit paste only. The host returns PNG pixels, never file paths. */
+    readImage?: () => Promise<Uint8Array<ArrayBuffer> | null>;
   };
   /** Desktop 仅接受固定尺寸的 JPEG 邀请海报，目标路径由宿主决定。 */
   exportInvitationPoster(action: InvitationPosterAction, jpeg: Uint8Array): Promise<void>;

@@ -13,6 +13,13 @@ pub struct ClipboardWriteRequest {
     pub text: String,
 }
 
+/// A bitmap read on an explicit paste, never a clipboard path or URL.
+#[derive(Debug, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipboardImage {
+    pub png_base64: String,
+}
+
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq, TS)]
 #[serde(rename_all = "snake_case")]
 pub enum DesktopUiPhase {
